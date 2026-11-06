@@ -7,5 +7,6 @@ workdir/*
 !workdir/.gitkeep
 logs/
 .claude-runs/
+/local-archive/
 dist/
 build/

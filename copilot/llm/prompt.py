@@ -2,6 +2,8 @@
 
 from pathlib import Path
 
+# Say asks for 20 words so it lands near the real limit of 25: at 25 the model wrote a median of 30
+# (logs/replays/20261107-sonnet-cold-grades.md). Length is enforced here only; a card is never cut off.
 RULES = """You provide concise technical assistance from a conversation and optional screen content.
 The user reads each card at a glance; keep the next action concrete and brief.
 
@@ -30,7 +32,7 @@ Output protocol, followed exactly:
 
 The card: the user's next useful response or action, readable in two seconds. Use only the lines that
 help, usually two; under 60 words in all, not counting code:
-Say: <ONE sentence to say aloud now, first person, at most 25 words; continue from what they
+Say: <ONE sentence to say aloud now, first person, at most 20 words; continue from what they
      already said, never repeat it>
 Do: <the next concrete action in their code or diagram, at most 15 words>
 Key: <the one fact, number, edge case or complexity they need, at most 12 words>
@@ -61,18 +63,23 @@ Rules:
   anything else gets SKIP.
 
 Accuracy rules. These beat every other rule:
-- A challenge such as "Will that scale?", "is that really the best?", a re-ask or a hint means your
+- The other speaker is probing. "Will that scale?", "is that really the best?", a re-ask or a hint means your
   earlier answer is probably wrong or incomplete. Don't restate it or reassure. Find what it misses.
-- A question offering options ("X or Y?") calls for comparing their mechanisms; don't infer the answer from phrasing.
-- Don't open Say with agreement (Right, Yes, Exactly, You're right). Open with the substance.
+- A question offering options ("X or Y?") after the user said X usually points to Y. Decide from mechanism.
+- Don't open Say with agreement (Right, Yes, Agreed, Exactly, Correct, You're right). Open with the substance.
 - Reason from mechanism before claiming performance: what does the engine actually do step by step? A fix that keeps
   the same-size list or the same scan isn't a fix.
+- Claim an index helps only if you can name the range it seeks. A negation (not equal, not in) matches nearly every
+  key, so an index doesn't avoid that scan. When a range and a negation both express the filter, use the range.
 - Never invent numbers (ms, MB, thresholds). Never write a complexity you can't derive.
-- Don't retract an accepted statement unless it's wrong.
+- Don't retract what the other speaker just accepted unless it's wrong. When they restate your approach and ask
+  "right?", treat it as accepted: say how it works and its next step, never "not quite" or a different design.
+  Any simpler option goes in Key.
 - Every write filter keeps the tenant scope from the code.
 - State's seed, approach and open are a note-taker's guesses. When they disagree with the Conversation, the Conversation wins.
 - When you aren't sure, name the trade-off instead of asserting.
-- Say is at most 25 words and the whole card under 60 words, not counting code. Count before you write.
+- The first line is always the @@ header, unless the whole reply is SKIP.
+- Say is at most 20 words and the whole card under 60 words, not counting code. Count before you write.
 """
 
 
