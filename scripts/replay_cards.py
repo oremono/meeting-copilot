@@ -30,6 +30,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from copilot.llm.prompt import build_system_prompt  # noqa: E402
+from copilot.state_keeper import memo_text  # noqa: E402
 from spikes.cli_probe import find_claude  # noqa: E402
 
 PASS_RULES = ROOT / "docs" / "replay-pass-rules.md"
@@ -42,14 +43,27 @@ def default_cards() -> list[int]:
     return [int(m.group(1)) for m in re.finditer(r"^\| (\d+) \|", PASS_RULES.read_text(encoding="utf-8"), re.M)]
 
 
-def last_prompts(session: Path, cards: list[int]) -> dict[int, str]:
+def memo_at(memos: list[dict], ts: str) -> dict | None:
+    """The memo in force at `ts`: the newest one that landed at or before it. Rows are in time order."""
+    return next((m["memo"] for m in reversed(memos) if m["ts"] <= ts), None)
+
+
+def swap_state(prompt: str, memo: dict | None) -> str:
+    """Replace a logged prompt's State block, so a card can be graded against a rebuilt memo."""
+    if not memo:
+        return prompt
+    state = "State:\n" + memo_text(memo) + "\n\n"
+    return re.sub(r"\AState:\n.*?\n\n(?=Conversation)", lambda _: state, prompt, count=1, flags=re.S)
+
+
+def last_prompts(session: Path, cards: list[int], memos: list[dict] | None = None) -> dict[int, str]:
     """The last ask per card, which is what produced the card the user last saw."""
     out = {}
     with (session / "events.jsonl").open(encoding="utf-8") as fh:
         for line in fh:
             e = json.loads(line)
             if e["kind"] == "ask" and e["card"] in cards:
-                out[e["card"]] = e["prompt"]
+                out[e["card"]] = swap_state(e["prompt"], memo_at(memos, e["ts"])) if memos else e["prompt"]
     missing = [c for c in cards if c not in out]
     if missing:
         raise SystemExit(f"no ask rows for cards {missing}")
@@ -95,6 +109,8 @@ async def turn(proc, prompt: str) -> dict:
         elif ev.get("type") == "result":
             cost = ev.get("total_cost_usd")
             if ev.get("is_error"):
+                if "authenticate" in str(ev.get("result")).lower():  # every later turn would fail the same way
+                    raise SystemExit(f"claude CLI sign-in failed: {str(ev.get('result'))[:200]}")
                 text = text or f"ERROR: {str(ev.get('result'))[:200]}"
             break
     return {"text": text, "model": model, "cost": cost, "words": card_words(text),
@@ -150,12 +166,14 @@ async def main() -> None:
     ap.add_argument("--cards", type=lambda s: [int(c) for c in s.split(",")])
     ap.add_argument("--out", type=Path)
     ap.add_argument("--context-file", type=Path, help="optional reference text, matching the app")
+    ap.add_argument("--memos", type=Path, help="output of scripts/replay_memo.py, replacing the logged State blocks")
     args = ap.parse_args()
 
     claude = find_claude()
     if not claude:
         raise SystemExit("claude CLI not found")
-    prompts = last_prompts(args.session, args.cards or default_cards())
+    memos = json.loads(args.memos.read_text(encoding="utf-8")) if args.memos else None
+    prompts = last_prompts(args.session, args.cards or default_cards(), memos)
     with tempfile.TemporaryDirectory() as tmp:
         cwd = Path(tmp)
         system_file = cwd / "system.md"

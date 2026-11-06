@@ -52,11 +52,14 @@ def test_accuracy_rules_are_in_the_built_system_prompt(tmp_path):
             "- Every write filter keeps the tenant scope from the code.",
             "- State's seed, approach and open are a note-taker's guesses. When they disagree with the "
             "Conversation, the Conversation wins.",
+            "- Cite a limit only when this case can reach it: work out the size first.",
+            "- Say, Do, Key and code give one plan and agree on every operator and name. Decide first; "
+            "never correct one line in another.",
             "- The first line is always the @@ header, unless the whole reply is SKIP.",
             "- Say is at most 20 words and the whole card under 60 words, not counting code. Count before you write."):
         assert line in block, line
     assert "at most 25 words" not in prompt                           # the Say limit is stated twice, keep them equal
-    assert len(block.strip().splitlines()) == 18                      # the header, twelve rules, five wrapped lines
+    assert len(block.strip().splitlines()) == 20                      # the header, fourteen rules, five wrapped lines
     facts = tmp_path / "facts.md"
     facts.write_text("User fact.", encoding="utf-8")
     assert build_system_prompt(facts, None).index("Accuracy rules.") < build_system_prompt(facts, None).index("User fact.")

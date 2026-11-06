@@ -78,6 +78,8 @@ Accuracy rules. These beat every other rule:
 - Every write filter keeps the tenant scope from the code.
 - State's seed, approach and open are a note-taker's guesses. When they disagree with the Conversation, the Conversation wins.
 - When you aren't sure, name the trade-off instead of asserting.
+- Cite a limit only when this case can reach it: work out the size first.
+- Say, Do, Key and code give one plan and agree on every operator and name. Decide first; never correct one line in another.
 - The first line is always the @@ header, unless the whole reply is SKIP.
 - Say is at most 20 words and the whole card under 60 words, not counting code. Count before you write.
 """
