@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+config.local.toml
+workdir/*
+!workdir/.gitkeep
+logs/
+.claude-runs/
+dist/
+build/

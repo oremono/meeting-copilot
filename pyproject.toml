@@ -1,0 +1,31 @@
+[project]
+name = "meeting-copilot"
+version = "0.0.1"
+description = "Windows overlay that assists with meeting questions from loopback audio and screenshots via the claude CLI"
+requires-python = ">=3.12"
+dependencies = [
+    "pyaudiowpatch",
+    "numpy",
+    "websockets",
+    "PySide6",
+    "qasync",
+    "mss",
+    "pillow",
+    "pygments",
+    "python-dotenv",
+    "httpx",
+    "winrt-runtime",
+    "winrt-Windows.Media.Ocr",
+    "winrt-Windows.Graphics.Imaging",
+    "winrt-Windows.Storage.Streams",
+    "winrt-Windows.Globalization",
+    "winrt-Windows.Foundation",
+    "winrt-Windows.Foundation.Collections",
+]
+
+[project.optional-dependencies]
+practice = ["edge-tts"]
+fallback = ["groq", "silero-vad"]
+
+[tool.uv]
+package = false
