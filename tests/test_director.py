@@ -282,7 +282,17 @@ def test_png_scales_down_without_touching_the_snapshot():                  # V08
     assert Image.open(io.BytesIO(png(Image.new("RGB", (800, 600))))).size == (800, 600)
 
 
-def test_stale_snapshot_gets_a_fresh_frame_for_a_screen_question():       # V08
+@pytest.mark.parametrize("age, result, grabs, size", [
+    (3.0, ("chrome.exe", Image.new("RGB", (50, 20))), 1, (50, 20)),   # same app: the fresh frame replaces it
+    (3.0, ("Code.exe", Image.new("RGB", (50, 20))), 1, (40, 20)),     # focus moved: keep the snapshot's frame
+    (3.0, ("chrome.exe", None), 1, (40, 20)),                         # nothing grabbed
+    (3.0, ("", None), 1, (40, 20)),                                   # foreground unavailable
+    (3.0, OSError("grab failed"), 1, (40, 20)),                       # capture raised
+    (0.0, ("chrome.exe", Image.new("RGB", (50, 20))), 0, (40, 20)),   # snapshot fresh enough: no grab
+])
+def test_stale_snapshot_gets_a_fresh_frame_for_a_screen_question(monkeypatch, age, result, grabs, size):  # V08
+    events = capture_log(monkeypatch)
+
     class Screen:
         def __init__(self, at):
             self.snapshot = ScreenSnapshot("chrome.exe", "CoderPad", "def f():", Image.new("RGB", (40, 20)), at)
@@ -290,14 +300,26 @@ def test_stale_snapshot_gets_a_fresh_frame_for_a_screen_question():       # V08
 
         async def fresh_image(self):
             self.grabs += 1
-            return Image.new("RGB", (50, 20))
+            if isinstance(result, Exception):
+                raise result
+            return result
 
     async def body():
         verdict = v("about_screen_code", screen=0.9, mode="coding", kind="explain_screen_code")
         d, a, b, clock = setup()
-        stale, fresh = Screen(clock.now - 3.0), Screen(clock.now)
-        for screen, grabs in ((stale, 1), (fresh, 0)):
-            dr = Director(d, FakeGate(verdict), Transcript(clock=clock), screen=screen, clock=clock, timers=False)
-            decision = await dr.speaker_said("Why did you put a dictionary there?")
-            assert decision.screen_attached and screen.grabs == grabs
+        sent = []
+        for worker in (a, b):
+            def send(text, images=(), priority=None, _send=worker.send):
+                sent.append(images)
+                return _send(text, images, priority)
+            worker.send = send
+        screen = Screen(clock.now - age)
+        dr = Director(d, FakeGate(verdict), Transcript(clock=clock), screen=screen, clock=clock, timers=False)
+        decision = await dr.speaker_said("Why did you put a dictionary there?")
+        await settle()
+        assert decision.screen_attached and screen.grabs == grabs
+        [images] = sent
+        assert [Image.open(io.BytesIO(img)).size for img in images] == [size]
+        assert [k for k, _ in events if k == "screen_error"] == (["screen_error"] if isinstance(result, Exception)
+                                                                  else [])
     run(body)

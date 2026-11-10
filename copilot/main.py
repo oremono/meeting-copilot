@@ -176,6 +176,7 @@ class OverlayApp:
         self.listening = False
         self._toggling = False
         self._placing = asyncio.Lock()
+        self._grabbing = asyncio.Lock()
         self.click_through = True
         self._notice = ""
         self._notice_until = 0.0
@@ -218,7 +219,11 @@ class OverlayApp:
         if self.args.stdin:
             self._read_stdin()
         if self.args.listen:
-            await self.toggle_listen()
+            try:  # a failed start leaves the overlay up: Ctrl+Alt+L retries, Ctrl+Alt+Q quits
+                await self.toggle_listen()
+            except Exception as exc:
+                log_event("task_error", action="startup_listen", error=f"{type(exc).__name__}: {exc}"[:300])
+                self.error(f"can't listen: {exc}"[:160], 15)
         await self._quit.wait()
         self.cards.hide()  # quitting looks like quitting even if a stop below is slow
         self.code.hide()
@@ -360,22 +365,29 @@ class OverlayApp:
 
     async def _grab_hidden(self):
         """Grab the screen without the overlay. Capture-excluded windows are already absent;
-        otherwise hide them for ~150 ms."""
-        if all(p.capture_excluded() for p in (self.cards, self.code) if p.isVisible()):
-            return await asyncio.to_thread(grab_monitor_image)
-        code_visible = self.code.isVisible()
-        self.cards.hide()
-        self.code.hide()
-        await asyncio.sleep(0.15)
-        try:
-            return await asyncio.to_thread(grab_monitor_image)
-        finally:
-            self.cards.show()
-            if code_visible:
-                self.code.show()
+        otherwise hide them for ~150 ms. One grab at a time: a second press waits, so it never
+        judges visibility or captures while the first has the panels hidden."""
+        async with self._grabbing:
+            if all(p.capture_excluded() for p in (self.cards, self.code) if p.isVisible()):
+                return await asyncio.to_thread(grab_monitor_image)
+            code_visible = self.code.isVisible()
+            self.cards.hide()
+            self.code.hide()
+            try:
+                await asyncio.sleep(0.15)
+                return await asyncio.to_thread(grab_monitor_image)
+            finally:
+                self.cards.show()
+                if code_visible:
+                    self.code.show()
 
     async def screenshot(self) -> None:
         img = await self._grab_hidden()
+        if img is None:  # no monitor to capture: still ask, from the conversation alone
+            self.notice("screen unavailable; asking without image", 4)
+            self.state.screenshot_pressed()
+            await self.dispatcher.ask(SCREENSHOT_PROMPT, [])
+            return
         png = await asyncio.to_thread(png_bytes, img)
         if session_log.current:
             path = session_log.current.artifact("shot", "png")
@@ -402,6 +414,9 @@ class OverlayApp:
         fg = foreground()  # the window being worked in, before anything else takes focus
         if img is None:
             img = await self._grab_hidden()
+            if img is None:
+                self.notice("placement skipped: screen unavailable", 4)
+                return
         geo = screen.geometry()
         rect = (geo.x(), geo.y(), geo.width(), geo.height())
         dpr = screen.devicePixelRatio()  # foreground() rects are physical pixels, Qt's are logical
@@ -459,7 +474,7 @@ class OverlayApp:
         self.notice(text, seconds, error=True)
 
     def _refresh_status(self) -> None:
-        parts = ["● listening" if self.listening else "○ not listening",
+        parts = [self._listen_status(),
                  "workers " + " ".join(f"{w.name}:{w.status}" for w in self.all_workers),
                  "click-through" if self.click_through else "mouse on (Ctrl+Alt+T)"]
         if self.gate:
@@ -473,6 +488,16 @@ class OverlayApp:
         if self._notice and now < self._notice_until:
             parts.append(self._notice)
         self.cards.status.setText("  ·  ".join(parts))
+
+    def _listen_status(self) -> str:
+        """Listening as it is, not as toggled: a refused key or a crashed task ends part of the pipeline."""
+        if not self.listening:
+            return "○ not listening"
+        ended = self.listener.ended
+        if not ended:
+            return "● listening"
+        head = "○ listening off" if self.listener.speaker_off else "● listening"
+        return f"{head} ({', '.join(dict.fromkeys(ended))} stopped)"
 
     # input sources until STT exists
 
@@ -490,16 +515,18 @@ class OverlayApp:
         self._quit.set()
 
     async def _demo(self) -> None:
-        t0 = time.monotonic()
-        for at, question in SCRIPT:
-            await asyncio.sleep(max(0.0, at - (time.monotonic() - t0)))
-            await self.dispatcher.ask(question)
-        while self.dispatcher.busy:
-            await asyncio.sleep(0.2)
-        if self.args.snapshot:
-            await asyncio.sleep(0.5)
-            self._save_snapshots(Path(self.args.snapshot))
-            self._quit.set()
+        try:
+            t0 = time.monotonic()
+            for at, question in SCRIPT:
+                await asyncio.sleep(max(0.0, at - (time.monotonic() - t0)))
+                await self.dispatcher.ask(question)
+            while self.dispatcher.busy:
+                await asyncio.sleep(0.2)
+            if self.args.snapshot:
+                await asyncio.sleep(0.5)
+                self._save_snapshots(Path(self.args.snapshot))
+        finally:
+            self._quit.set()  # the run ends with the demo, however it ends
 
     def _save_snapshots(self, out: Path) -> None:
         import mss

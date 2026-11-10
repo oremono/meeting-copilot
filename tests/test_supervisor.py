@@ -73,13 +73,15 @@ def test_quit_or_python_error_or_early_crash_is_not_restarted(tmp_path, monkeypa
 def test_close_button_exit_ends_the_supervisor_but_other_clean_exits_do_not(tmp_path, monkeypatch):  # retro fix 7
     from copilot.exit_codes import CLOSE_EXIT_CODE
     app, starts = _job(tmp_path, CLOSE_EXIT_CODE, 60, monkeypatch)
+    assert app.closed is False
     assert app.poll() is True and starts == [] and app._job is None
+    assert app.closed is True                             # a toggle must not resurrect it
     row = json.loads((tmp_path / "s" / "events.jsonl").read_text(encoding="utf-8").splitlines()[-1])
     assert row["kind"] == "app_exit" and row["cause"] == "close button" and row["restart"] is False
     assert row["code"] == CLOSE_EXIT_CODE and row["src"] == "supervisor"
     for code in (0, 1, 2, 0xC0000005):                    # Ctrl+Alt+Q, a Python error, a crash: supervisor stays
         app, starts = _job(tmp_path, code, 60, monkeypatch)
-        assert app.poll() is False, code
+        assert app.poll() is False and app.closed is False, code
     app, _ = _job(tmp_path, None, 60, monkeypatch)        # still running
     assert app.poll() is False and app._job is not None
     assert CLOSE_EXIT_CODE not in (0, 1, 2) and CLOSE_EXIT_CODE < 0xC0000000

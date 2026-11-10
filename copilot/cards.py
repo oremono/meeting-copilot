@@ -201,6 +201,7 @@ class Card:
     worker: str | None = None
     worker_generation: int = 0
     error: str = ""
+    followup_of: int | None = None  # any follow-up's parent id: usually merges into it (@@CONT) unseen
 
     @property
     def label(self) -> str:
@@ -210,9 +211,9 @@ class Card:
         return newest or self.title or self.question
 
     def _current(self) -> Section | None:
-        """The newest section with text: a @@CONT revision replaces the answer on screen."""
-        return next((s for s in reversed(self.sections)
-                     if any(line.strip(" -*#") for line in s.plain_text().splitlines())), None)
+        """The newest section with content: a @@CONT revision replaces the answer on screen.
+        Code counts — a code-only answer is still the current revision."""
+        return next((s for s in reversed(self.sections) if s.blocks), None)
 
     def first_line(self) -> str:
         section = self._current()
@@ -220,11 +221,21 @@ class Card:
             line = line.strip(" -*#")
             if line:
                 return line
+        for block in (section.blocks if section else ()):  # a code-only answer: preview its first code line
+            if isinstance(block, CodeBlock):
+                for line in block.code.splitlines():
+                    if line.strip():
+                        return line.strip()
         return ""
 
     def answer_text(self) -> str:
         section = self._current()
-        return section.plain_text() if section else ""
+        if section is None:
+            return ""
+        text = section.plain_text()
+        if text.strip():
+            return text
+        return "".join(block.code for block in section.blocks if isinstance(block, CodeBlock))
 
 
 def card_words(raw: str) -> int:

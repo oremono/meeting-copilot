@@ -11,11 +11,14 @@ from PIL import Image
 MAX_EDGE = 1568
 
 
-def grab_monitor_image() -> Image.Image:
+def grab_monitor_image() -> Image.Image | None:
+    """None when MSS reports no monitors (eg a locked or disconnected session)."""
     pt = wintypes.POINT()
     ctypes.windll.user32.GetCursorPos(ctypes.byref(pt))
     with mss.MSS() as sct:
         monitors = sct.monitors[1:]
+        if not monitors:
+            return None
         mon = next((m for m in monitors
                     if m["left"] <= pt.x < m["left"] + m["width"] and m["top"] <= pt.y < m["top"] + m["height"]),
                    monitors[0])
@@ -32,5 +35,6 @@ def png_bytes(img: Image.Image) -> bytes:
     return buf.getvalue()
 
 
-def grab_monitor_under_cursor() -> bytes:
-    return png_bytes(grab_monitor_image())
+def grab_monitor_under_cursor() -> bytes | None:
+    img = grab_monitor_image()
+    return png_bytes(img) if img is not None else None

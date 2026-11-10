@@ -6,6 +6,16 @@ vocabulary and confirmation-line gating. References are optional through `--cont
 
 ## Validation
 
+- 2026-11-07/08: state-machine hardening (see docs/state-machines.md): 32 fixes across worker,
+  dispatcher, parser, director, gate, STT, listening, mouse, supervisor, state keeper, screen,
+  UI and console/app wiring, sliced and implemented with the Claude CLI. Follow-up live E2E
+  (handoff/, 25 cases, Claude CLI executors on the real desktop): 4 findings fixed on top
+  (desync false alarm on merges, listening indicator after a fatal STT stop, console session
+  logging, follow-up placeholder card hiding its parent on both the routed and the heuristic
+  path). `pytest -q`: 286 passed. Two E2E
+  cases SKIP by environment (headless-only, physical-mouse-only); scroll-follow untestable in
+  compact view. Live overlay rehearsed via the handoff cases; run one yourself before a real
+  meeting.
 - Before this update: 219 unit tests passed.
 - After this update: 217 unit tests passed. Two tests of an unused mandatory-brief helper were removed with that helper; references remain optional.
 - 2026-11-07: `pytest -q` collects `tests/` only; 217 passed.

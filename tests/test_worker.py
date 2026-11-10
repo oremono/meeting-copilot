@@ -371,7 +371,7 @@ def test_turn_error_shows_in_status_until_next_success(cli, tmp_path):  # V10
     run(go())
 
 
-def test_interrupt_targets_newest_turn(cli, tmp_path):  # V47
+def test_interrupt_marks_running_and_newest_turn(cli, tmp_path):  # V47
     async def go():
         w = make(tmp_path)
         await w.start()
@@ -380,7 +380,22 @@ def test_interrupt_targets_newest_turn(cli, tmp_path):  # V47
         new = await w.send("Q2", priority="now")
         old.cancel_requested = False
         await w.interrupt()
-        assert new.cancel_requested and not old.cancel_requested
+        # the head (running) turn and the newest are both marked: an interrupted turn's
+        # aborted result must not read as a turn error
+        assert new.cancel_requested and old.cancel_requested
+        assert cli.procs[0].received[-1]["type"] == "control_request"
+        await w.stop()
+    run(go())
+
+
+def test_interrupt_marks_stacked_plain_sends(cli, tmp_path):
+    async def go():
+        w = make(tmp_path)
+        await w.start()
+        first = await w.send("Q1")
+        second = await w.send("Q2")  # plain sends stack: the CLI is still running Q1
+        await w.interrupt()
+        assert first.cancel_requested and second.cancel_requested
         assert cli.procs[0].received[-1]["type"] == "control_request"
         await w.stop()
     run(go())
@@ -440,6 +455,26 @@ def test_stall_kill_is_an_expected_exit(cli, tmp_path, monkeypatch):            
         assert isinstance(( await collect(turn))[-1], WorkerError)
         await until(lambda: len(cli.procs) == 2 and w.status == "ready")
         assert [r["expected"] for r in rows] == [True]
+        await w.stop()
+    run(go())
+
+
+def test_desync_log_skips_requested_aborts(cli, tmp_path, monkeypatch):
+    rows = []
+    monkeypatch.setattr(worker_mod, "log_event", lambda kind, **f: rows.append(f) if kind == "worker_desync" else None)
+
+    async def go():
+        w = make(tmp_path)
+        await w.start()
+        p = cli.procs[0]
+        t1 = await w.send("Q1")
+        t2 = await w.send("Q2", priority="now")            # aborts Q1: its bare result is expected
+        p.emit(result(False, "aborted_streaming"))
+        await collect(t1)
+        assert rows == []
+        p.emit(result())                                  # Q2 streamed nothing and was not cancelled
+        await collect(t2)
+        assert len(rows) == 1 and rows[0]["reason"] == "completed"
         await w.stop()
     run(go())
 

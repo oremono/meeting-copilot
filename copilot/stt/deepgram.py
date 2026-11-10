@@ -37,6 +37,15 @@ CLOSE_TIMEOUT_S = 2.0  # stop() must not hang on a half-dead socket's close hand
 FATAL_STATUS = (401, 402, 403)  # bad or revoked key, no credit: retrying can't help
 
 
+class StreamError(Exception):
+    """Deepgram sent an in-stream {"type":"Error"} message (quota/auth mid-session), not a close status."""
+
+    def __init__(self, code: int | None, description: str) -> None:
+        super().__init__(f"Deepgram Error {code}: {description}")
+        self.code = code
+        self.description = description
+
+
 class TurnAssembler:
     """Deepgram messages -> ("partial", text) / ("final", text) events."""
 
@@ -125,20 +134,20 @@ class DeepgramSTT:
             except asyncio.CancelledError:
                 raise
             except Exception as exc:  # network drop, auth error, server close
-                status = exc.response.status_code if isinstance(exc, InvalidStatus) else None
+                status = (exc.response.status_code if isinstance(exc, InvalidStatus)
+                          else exc.code if isinstance(exc, StreamError) else None)
                 if status in FATAL_STATUS:  # say so once and stop, rather than a notice every few seconds
                     log_event("stt_fatal", stream=self.name, status=status, attempt=attempt)
-                    if self.on_error:
-                        self.on_error(f"Deepgram ({self.name}) refused the key (HTTP {status}): {self.name} "
-                                      "speech-to-text is off. Fix DEEPGRAM_API_KEY and restart listening.")
+                    self._emit(self.on_error,
+                               f"Deepgram ({self.name}) refused the key (HTTP {status}): {self.name} "
+                               "speech-to-text is off. Fix DEEPGRAM_API_KEY and restart listening.")
                     return
                 up = time.monotonic() - t0
                 if up > 30:
-                    backoff = 1.0  # it had been working: retry quickly
+                    backoff, attempt = 1.0, 1  # it had been working: retry quickly, count fresh
                 log_event("stt_drop", stream=self.name, error=f"{type(exc).__name__}: {exc}"[:300],
                           uptime_s=round(up, 1), retry_in_s=backoff)
-                if self.on_error:
-                    self.on_error(f"Deepgram ({self.name}): {type(exc).__name__}: {exc}"[:200])
+                self._emit(self.on_error, f"Deepgram ({self.name}): {type(exc).__name__}: {exc}"[:200])
                 await asyncio.sleep(backoff)
                 backoff = min(backoff * 2, 15.0)
 
@@ -156,7 +165,14 @@ class DeepgramSTT:
                 async for raw in ws:
                     if isinstance(raw, bytes):
                         continue
-                    for kind, text in assembler.handle(json.loads(raw)):
+                    msg = json.loads(raw)
+                    if msg.get("type") == "Error":
+                        # quota/auth failures surface mid-stream as Error messages, not as a close
+                        # status: carry the code so run() can treat fatal ones as fatal
+                        log_event("stt_error", stream=self.name, code=msg.get("code"),
+                                  description=str(msg.get("description") or "")[:300])
+                        raise StreamError(msg.get("code"), str(msg.get("description") or ""))
+                    for kind, text in assembler.handle(msg):
                         self._emit(self.on_final if kind == "final" else self.on_partial, text)
                 if sender.done() and sender.exception():
                     raise sender.exception()

@@ -90,15 +90,16 @@ class CardWidget(QFrame):
     def refresh(self, card: Card) -> None:
         self.content_size = sum(len(b.code) if isinstance(b, CodeBlock) else len(getattr(b, "text", ""))
                                 for s in card.sections for b in s.blocks) + len(card.sections)
-        self.filled_sections = sum(1 for s in card.sections
-                                   if any(b.code if isinstance(b, CodeBlock) else getattr(b, "text", "")
-                                          for b in s.blocks))
+        filled = [s for s in card.sections
+                  if any(b.code if isinstance(b, CodeBlock) else getattr(b, "text", "") for b in s.blocks)]
+        self.filled_sections = len(filled)
         color = _STATE_COLOR.get(card.state, MUTED)
         self.setStyleSheet(f"QFrame#card {{ border-left: 3px solid {color}; background: rgba(255,255,255,8);"
                            f" border-radius: 6px; }}")
         title = soft_wrap(card.label).replace("<", "&lt;")
         meta = card.state if card.state != "done" else ""
-        shown = card.sections[-1:] if self.compact else card.sections
+        # compact keeps the newest filled answer: an empty @@CONT section doesn't blank it
+        shown = (filled[-1:] or card.sections[:1]) if self.compact else card.sections
         if self.compact and len(card.sections) > 1:
             meta = f"updated ×{len(card.sections) - 1}" + (f" · {meta}" if meta else "")
         if card.error:
@@ -182,6 +183,11 @@ class CardsWindow(Panel):
         w = CardWidget(card, compact=self.compact)
         self.widgets[card.id] = w
         self.list.addWidget(w)
+        # a follow-up (routed or heuristic) stays behind its parent while it is empty: it usually merges into the parent
+        # (@@CONT) within a second or two, and an empty card in front hid the answer the user was reading
+        if card.followup_of in self.widgets and not w.filled_sections and not card.error:
+            w.setVisible(self.show_all)
+            return
         self._activate(card.id)
 
     def update_card(self, card: Card) -> None:
@@ -191,8 +197,10 @@ class CardsWindow(Panel):
         before = w.filled_sections
         w.refresh(card)
         # an older card takes over only on its first content (a late answer) or a follow-up section's first
-        # content, not on every streamed chunk: two answers streaming at once must not swap the card each flush
-        if w.filled_sections > before and self.active_id != card.id:
+        # content, not on every streamed chunk: two answers streaming at once must not swap the card each flush.
+        # A follow-up never shown yet (see add_card) also shows on an error: a failure must not stay hidden
+        unseen_error = card.error and card.id not in self._recency
+        if (w.filled_sections > before or unseen_error) and self.active_id != card.id:
             self._activate(card.id)
 
     def remove_card(self, card: Card) -> None:

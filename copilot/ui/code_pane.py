@@ -236,9 +236,11 @@ class CodePane(Panel):
     # cards in
 
     def sync_card(self, card: Card) -> None:
-        previous_code = ""
         seen: set[tuple[int, int, int]] = set()
         for si, section in enumerate(card.sections):
+            # a follow-up revises the code of the section right before it, never an older one
+            before = [b for b in card.sections[si - 1].blocks if isinstance(b, CodeBlock)] if si else []
+            baseline = before[-1].code if before else ""
             for bi, block in enumerate(section.blocks):
                 if not isinstance(block, CodeBlock):
                     continue
@@ -247,7 +249,7 @@ class CodePane(Panel):
                 view = self.views.get(key)
                 if view is None:
                     view = CodeView(block.lang, self.font_size)
-                    view.previous = previous_code if section.followup else ""
+                    view.previous = baseline if section.followup else ""
                     self.views[key] = view
                     label = f"#{card.id} {section.title or card.label}"[:28]
                     index = self.tabs.addTab(view, label)
@@ -261,7 +263,6 @@ class CodePane(Panel):
                 view.sync(block)
                 if card.state in ("done", "error", "cancelled"):
                     view.closed = True  # a failed or cancelled answer leaves its fence open: not "streaming"
-                previous_code = block.code
         # views whose block is gone (a reset or re-asked answer) would sit as stale tabs
         orphans = [k for k in self.views if k[0] == card.id and k not in seen]
         for key in orphans:

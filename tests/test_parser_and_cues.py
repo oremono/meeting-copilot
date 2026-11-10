@@ -104,3 +104,32 @@ def test_card_summary_reads_the_newest_revision():
     revision.add_text("- Say: bucket capacity absorbs bursts.\n")
     assert card.first_line() == "Say: bucket capacity absorbs bursts."
     assert card.answer_text() == "- Say: bucket capacity absorbs bursts.\n"
+
+
+def test_code_only_revision_becomes_current():
+    """A @@CONT answered with only code must not pair the new title with the previous revision's text."""
+    from copilot.cards import Card, Section
+    card = Card(question="Show me the code")
+    first = Section("Rate limiter")
+    first.add_text("Say: token bucket per user.\n")
+    card.sections.append(first)
+    revision = Section("Just the function", followup=True)
+    revision.open_code("python")
+    revision.add_code("def limit(req):\n    return True\n")
+    revision.close_code()
+    card.sections.append(revision)
+    assert card.label == "Just the function"
+    assert card.first_line() == "def limit(req):"
+    assert card.answer_text() == "def limit(req):\n    return True\n"
+
+
+def test_first_section_may_be_code_only():
+    from copilot.cards import Card, Section
+    card = Card(question="Write a palindrome check")
+    only = Section("Palindrome check")
+    only.open_code("python")
+    only.add_code("def is_pal(s):\n    return s == s[::-1]\n")
+    only.close_code()
+    card.sections.append(only)
+    assert card.first_line() == "def is_pal(s):"
+    assert "return s == s[::-1]" in card.answer_text()

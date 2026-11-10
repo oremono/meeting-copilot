@@ -72,6 +72,8 @@ class Panel(QWidget):
         if not self.slot:
             return
         x, y, w, h = self.slot
+        if self._drag_from is not None:
+            x, y = self.x(), self.y()  # mid-drag: resize in place, the release saves the position
         w = max(self.min_width, w)
         height = max(self.min_height, min(h, self.content_height(w)))
         if (self.x(), self.y(), self.width(), self.height()) != (x, y, w, height):

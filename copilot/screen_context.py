@@ -22,10 +22,13 @@ from dataclasses import dataclass, field
 import mss
 from PIL import Image
 
+from .session_log import log_event
+
 _user32 = ctypes.WinDLL("user32", use_last_error=True)
 _kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 _PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 MAX_TEXT = 4000
+FAILURES_TO_REPORT = 5  # consecutive failed refreshes before the streak is logged (once)
 BROWSERS = {"chrome.exe", "msedge.exe", "firefox.exe", "brave.exe", "opera.exe", "vivaldi.exe", "arc.exe"}
 # tab strip + toolbar of a maximised Chrome window at 100% scaling, measured on a 125% capture (114 px)
 BROWSER_CHROME_DIP = 92
@@ -243,21 +246,28 @@ class ScreenWatcher:
         self.snapshot = ScreenSnapshot(fg.app, fg.title, text, img, time.monotonic())
         return self.snapshot
 
-    async def fresh_image(self) -> Image.Image | None:
-        """The foreground window as it is now, without OCR (for a card that needs the screen right now)."""
+    async def fresh_image(self) -> tuple[str, Image.Image | None]:
+        """The foreground app and its window as it is now, without OCR (for a card that needs the screen right now).
+
+        The app comes with the image so the caller can tell whether focus moved since the snapshot.
+        """
         try:
             fg = foreground()
             if fg.pid == self._ignore_pid or not fg.app:
-                return None
+                return "", None
             img = await asyncio.to_thread(grab_region, fg.rect)
-            return crop_browser_chrome(img, fg.app, fg.dpi) if img is not None else None
+            return fg.app, crop_browser_chrome(img, fg.app, fg.dpi) if img is not None else None
         except Exception:
-            return None
+            return "", None
 
     async def _loop(self) -> None:
+        failures = 0
         while True:
             try:
                 await self.refresh()
-            except Exception:
-                pass  # a failed grab or OCR keeps the previous snapshot
+                failures = 0
+            except Exception as exc:
+                failures += 1  # a failed grab or OCR keeps the previous snapshot
+                if failures == FAILURES_TO_REPORT:
+                    log_event("screen_loop_error", failures=failures, error=f"{type(exc).__name__}: {exc}"[:300])
             await asyncio.sleep(self.interval)

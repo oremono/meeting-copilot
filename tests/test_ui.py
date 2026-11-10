@@ -1,11 +1,15 @@
+import asyncio
 import os
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
+from test_dispatcher import Clock, FakeWorker, settle  # noqa: E402
 
 from copilot.cards import Card, CodeBlock, Section, TextBlock  # noqa: E402
+from copilot.dispatcher import Dispatcher  # noqa: E402
+from copilot.llm.protocol import WorkerError  # noqa: E402
 from copilot.ui.code_pane import CodePane, outline_lines, unified_diff  # noqa: E402
 from copilot.ui.hotkeys import parse  # noqa: E402
 from copilot.ui.overlay import CardsWindow, section_markdown  # noqa: E402
@@ -71,6 +75,40 @@ def test_code_pane_streams_and_diffs(app):
     assert view.follow
     pane.remove_card(card)
     assert pane.tabs.count() == 0
+
+
+def test_code_pane_baseline_is_the_immediately_preceding_section(app):
+    pane = CodePane()
+    card = Card(question="q", title="t", state="done")
+    card.sections = [
+        Section("first", followup=True, blocks=[CodeBlock("python", "a = 1\n", closed=True),
+                                                CodeBlock("python", "b = 2\n", closed=True)]),
+        Section("talk", followup=True, blocks=[TextBlock("No code here.")]),
+        Section("again", followup=True, blocks=[CodeBlock("python", "c = 3\n", closed=True)]),
+        Section("more", followup=True, blocks=[CodeBlock("python", "d = 4\n", closed=True),
+                                               CodeBlock("python", "e = 5\n", closed=True)]),
+        Section("plain", blocks=[CodeBlock("python", "f = 6\n", closed=True)]),
+    ]
+    pane.sync_card(card)
+    baseline = {key[1:]: view.previous for key, view in pane.views.items()}
+    assert baseline[(0, 0)] == baseline[(0, 1)] == ""         # first section: nothing before it
+    assert baseline[(2, 0)] == ""                             # text-only predecessor: no older code leaks
+    assert baseline[(3, 0)] == baseline[(3, 1)] == "c = 3\n"  # not advanced within the section
+    assert baseline[(4, 0)] == ""                             # not a follow-up
+    pane.close()
+
+
+def test_code_pane_baseline_empty_last_predecessor_block(app):
+    pane = CodePane()
+    card = Card(question="q", title="t", state="done")
+    card.sections = [
+        Section("first", blocks=[CodeBlock("python", "a = 1\n", closed=True),
+                                 CodeBlock("python", "", closed=True)]),
+        Section("next", followup=True, blocks=[CodeBlock("python", "b = 2\n", closed=True)]),
+    ]
+    pane.sync_card(card)
+    assert pane.views[(card.id, 1, 0)].previous == ""        # the empty block is still the last one
+    pane.close()
 
 
 def test_outline_and_diff_helpers():
@@ -201,6 +239,36 @@ def test_compact_cards_keep_say_and_key_and_revise_in_place(app):
     plain.sections = [Section("s", blocks=[TextBlock("Just a sentence without labels.")])]
     win.add_card(plain)
     assert "Just a sentence without labels." in win.widgets[plain.id].section_labels[0].text()
+
+
+def test_compact_card_keeps_last_filled_answer_over_empty_cont(app):
+    win = CardsWindow()
+    empty = Card(question="q0", title="Empty", state="queued")
+    win.add_card(empty)                                                   # no sections yet: still valid
+    assert win.widgets[empty.id].section_labels == []
+
+    card = Card(question="q", title="Kept", state="answering")
+    card.sections = [Section("first", blocks=[TextBlock("Say: the first answer.")])]
+    win.add_card(card)
+    w = win.widgets[card.id]
+    card.sections.append(Section("cont", followup=True))
+    card.sections.append(Section("cont2", followup=True, blocks=[TextBlock(""), CodeBlock("python", "")]))
+    win.update_card(card)                                                 # empty @@CONT sections don't blank it
+    assert len(w.section_labels) == 1 and "the first answer." in w.section_labels[0].text()
+    assert "updated ×2" in w.header.text()
+
+    card.sections[2].blocks[0].text = "Say: the revision."
+    win.update_card(card)                                                 # streamed content replaces it
+    assert "the revision." in w.section_labels[0].text() and "first answer" not in w.section_labels[0].text()
+
+    card.sections.append(Section("code", followup=True, blocks=[CodeBlock("python", CODE_V1, closed=True)]))
+    win.update_card(card)                                                 # code-only content counts as filled
+    assert "code → pane · 3 lines" in w.section_labels[0].text() and "revision" not in w.section_labels[0].text()
+
+    blank = Card(question="q2", title="Blank", state="answering")
+    blank.sections = [Section("s"), Section("cont", followup=True)]
+    win.add_card(blank)                                                   # nothing filled: the initial section shows
+    assert len(win.widgets[blank.id].section_labels) == 1
 
 
 def test_two_streaming_cards_do_not_flap(app):
@@ -403,3 +471,183 @@ def test_drag_sticks_through_fit(app):
     win.fit()                                                 # the next streamed chunk
     assert (win.x(), win.y()) == moved and win.slot[2:] == (300, 200)
     win.close()
+
+
+def test_drag_survives_streaming_fit(app):
+    from PySide6.QtCore import QEvent, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+    win = CardsWindow()
+    win.set_slot((10, 10, 300, 200))
+    win.show()
+    app.processEvents()
+
+    def ev(kind, x, y, buttons):
+        return QMouseEvent(kind, QPointF(5, 5), QPointF(x, y), Qt.LeftButton, buttons, Qt.NoModifier)
+
+    start = win.frameGeometry().topLeft()
+    empty_height = win.height()
+    win.mousePressEvent(ev(QEvent.MouseButtonPress, start.x() + 5, start.y() + 5, Qt.LeftButton))
+    win.mouseMoveEvent(ev(QEvent.MouseMove, start.x() + 105, start.y() + 55, Qt.LeftButton))
+    moved = (win.x(), win.y())
+    assert moved == (110, 60)
+    win.add_card(palindrome_card())                           # a chunk streams in mid-drag
+    win.fit()
+    assert (win.x(), win.y()) == moved                        # not snapped back to the slot
+    assert empty_height < win.height() <= 200 and win.width() == 300
+    win.mouseReleaseEvent(ev(QEvent.MouseButtonRelease, start.x() + 105, start.y() + 55, Qt.NoButton))
+    assert win.slot == (110, 60, 300, 200)
+    win.fit()
+    assert (win.x(), win.y()) == moved and win.slot[2:] == (300, 200)
+    win.close()
+
+
+class WindowListener:
+    """Dispatcher callbacks straight into a CardsWindow, like main's bridge without the 60 ms coalescing."""
+
+    def __init__(self, win: CardsWindow) -> None:
+        self.win = win
+
+    def card_added(self, card: Card) -> None:
+        self.win.add_card(card)
+
+    def card_updated(self, card: Card) -> None:
+        self.win.update_card(card)
+
+    def card_removed(self, card: Card) -> None:
+        self.win.remove_card(card)
+
+
+async def routed_followup(win: CardsWindow):
+    """An answered parent on worker A, then a gate-routed follow-up of it that A is about to answer."""
+    a, b = FakeWorker("A"), FakeWorker("B")
+    d = Dispatcher([a, b], WindowListener(win), clock=Clock())
+    parent = await d.ask("How would you design a rate limiter?")
+    await settle()
+    a.answer("@@NEW Rate limiter\nSay: token bucket.")
+    await settle()
+    follow = await d.ask_routed("What about bursts?", parent=parent)
+    await settle()
+    return d, a, parent, follow
+
+
+def test_routed_followup_placeholder_does_not_hide_its_parent(app):          # CASE-04-02
+    async def body():
+        win = CardsWindow()
+        d, a, parent, follow = await routed_followup(win)
+        assert follow.followup_of == parent.id and follow in d.cards and d.inflight[0] is follow
+        assert win.active_id == parent.id                                     # the empty placeholder stays behind
+        assert win.widgets[parent.id].isVisibleTo(win) and not win.widgets[follow.id].isVisibleTo(win)
+        a.say("@@CONT Bursts\n")
+        await settle()
+        assert follow not in d.cards and follow.id not in win.widgets         # merged: no orphan placeholder
+        assert win.active_id == parent.id
+        a.answer("Say: allow a burst bucket.")
+        await settle()
+        assert win.active_id == parent.id and win.widgets[parent.id].isVisibleTo(win)
+        assert "allow a burst bucket." in win.widgets[parent.id].section_labels[0].text()
+        assert d.inflight is None and not d.busy
+    asyncio.run(body())
+
+
+def test_routed_followup_answered_as_its_own_card_shows(app):
+    async def body():
+        win = CardsWindow()
+        d, a, parent, follow = await routed_followup(win)
+        await d.dismiss(parent)                                               # no parent left: it answers as NEW
+        assert not win.widgets[follow.id].isVisibleTo(win)
+        a.answer("@@NEW Bursts\nSay: allow a burst bucket.")
+        await settle()
+        assert follow in d.cards and win.active_id == follow.id and win.widgets[follow.id].isVisibleTo(win)
+        assert "allow a burst bucket." in win.widgets[follow.id].section_labels[0].text()
+
+        again = await d.ask_routed("And across regions?", parent=follow)
+        await settle()
+        assert win.active_id == follow.id
+        a.answer("@@CONT Regions\nSay: one bucket per region.\n@@NEW Sharding\nSay: shard by user id.")
+        await settle()
+        assert again.id not in win.widgets                                    # merged into its parent
+        sharding = d.cards[-1]
+        assert sharding.label == "Sharding" and win.active_id == sharding.id  # a second @@NEW is a visible card
+        assert "one bucket per region." in win.widgets[follow.id].section_labels[0].text()
+    asyncio.run(body())
+
+
+def test_routed_followup_error_is_not_hidden(app):
+    async def body():
+        win = CardsWindow()
+        d, a, parent, follow = await routed_followup(win)
+        a.pending.popleft().put(WorkerError("claude exited with code 1"))
+        await settle()
+        assert follow.state == "error" and win.active_id == follow.id and win.widgets[follow.id].isVisibleTo(win)
+        win.remove_card(follow)                                               # dismissing it shows the parent again
+        assert win.active_id == parent.id
+    asyncio.run(body())
+
+
+async def heuristic_followup(win: CardsWindow):
+    """An answered parent on worker A, then a typed follow-up the cue heuristics thread into it (no gate)."""
+    a, b = FakeWorker("A"), FakeWorker("B")
+    clock = Clock()
+    d = Dispatcher([a, b], WindowListener(win), clock=clock)
+    parent = await d.ask("How would you design a rate limiter?")
+    await settle()
+    a.answer("@@NEW Rate limiter\nSay: token bucket.")
+    await settle()
+    clock.now += 12                                                           # past combine, inside follow-up
+    follow = await d.ask("What about bursts?")
+    await settle()
+    return d, a, parent, follow
+
+
+def test_heuristic_followup_placeholder_does_not_hide_its_parent(app):       # verify-04-02
+    async def body():
+        win = CardsWindow()
+        d, a, parent, follow = await heuristic_followup(win)
+        assert follow.followup_of == parent.id and follow in d.cards and d.inflight[0] is follow
+        assert win.active_id == parent.id                                     # the empty placeholder stays behind
+        assert win.widgets[parent.id].isVisibleTo(win) and not win.widgets[follow.id].isVisibleTo(win)
+        a.say("@@CONT Bursts\n")
+        await settle()
+        assert follow not in d.cards and follow.id not in win.widgets         # merged: no orphan placeholder
+        a.answer("Say: allow a burst bucket.")
+        await settle()
+        assert win.active_id == parent.id and win.widgets[parent.id].isVisibleTo(win)
+        assert "allow a burst bucket." in win.widgets[parent.id].section_labels[0].text()
+        assert d.inflight is None and not d.busy
+    asyncio.run(body())
+
+
+def test_heuristic_followup_answered_as_its_own_card_shows(app):
+    async def body():
+        win = CardsWindow()
+        d, a, parent, follow = await heuristic_followup(win)
+        assert not win.widgets[follow.id].isVisibleTo(win)
+        a.answer("@@NEW Bursts\nSay: allow a burst bucket.")
+        await settle()
+        assert follow in d.cards and win.active_id == follow.id and win.widgets[follow.id].isVisibleTo(win)
+        assert "allow a burst bucket." in win.widgets[follow.id].section_labels[0].text()
+    asyncio.run(body())
+
+
+def test_plain_ask_still_activates_immediately(app):
+    async def body():
+        win = CardsWindow()
+        d, a, parent, follow = await heuristic_followup(win)
+        a.answer("@@CONT Bursts\nSay: allow a burst bucket.")
+        await settle()
+        fresh = await d.ask("Tell me about your last project.")               # no cue: a new, unparented card
+        await settle()
+        assert fresh.followup_of is None and win.active_id == fresh.id
+    asyncio.run(body())
+
+
+def test_followup_placeholder_without_a_shown_parent_activates(app):
+    win = CardsWindow()
+    orphan = Card(question="q", followup_of=10**6)                            # its parent is not on screen
+    win.add_card(orphan)
+    assert win.active_id == orphan.id
+    hidden = Card(question="q2", followup_of=orphan.id)
+    win.add_card(hidden)
+    assert win.active_id == orphan.id and not win.widgets[hidden.id].isVisibleTo(win)
+    win.remove_card(hidden)                                                   # dismissing it unseen is safe
+    assert win.active_id == orphan.id and hidden.id not in win.widgets

@@ -19,7 +19,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Protocol
 
-from .cards import AnswerParser, Card, Code, CodeClose, CodeOpen, Header, Section, Segment, Skip, Text, card_words
+from .cards import AnswerParser, Card, Code, CodeBlock, CodeClose, CodeOpen, Header, Section, Segment, Skip, Text, \
+    card_words
 from .followup import is_followup_fragment
 from .llm.protocol import MessageStop, TextDelta, TurnResult, WorkerError
 from .llm.worker import WorkerNotReady
@@ -118,7 +119,7 @@ class Dispatcher:
         gap = now - last.asked_at if last else math.inf
         cue = is_followup_fragment(text)
 
-        if last and not last.cancelled and not last.answered and (
+        if last and not last.cancelled and not last.skipped and not last.answered and (
                 gap < self._merge_window or (gap < self._combine_window and cue)):
             return await self._combine(last, text, list(images), now)
 
@@ -128,7 +129,7 @@ class Dispatcher:
             if anchor in self.cards and anchor.state in ("answering", "done"):
                 parent = anchor
 
-        card = Card(question=text)
+        card = Card(question=text, followup_of=parent.id if parent else None)
         self._add(card)
         req = Request(card, text, list(images), now, parent=parent)
         if parent:
@@ -151,7 +152,7 @@ class Dispatcher:
         text = " ".join(text.split())
         now = self._clock()
         parent = parent if parent in self.cards else None
-        card = Card(question=text)
+        card = Card(question=text, followup_of=parent.id if parent else None)
         self._add(card)
         req = Request(card, text, list(images), now, parent=parent, wait_until=now,
                       routed="followup" if parent else "new")
@@ -199,7 +200,7 @@ class Dispatcher:
             for other in req.touched():
                 if other is not card and other in self.cards and other.state == "answering":
                     other.state = "done"
-                    self._listener.card_updated(other)
+                    self._safe_listener("card_updated", other)
             if req.worker:
                 await req.worker.interrupt()
         if card in self.cards:
@@ -249,16 +250,19 @@ class Dispatcher:
         self._live.add(req)
         if priority is None:
             self._reserved.add(worker)
-        req.card.state = "answering"
-        req.card.worker = worker.name
-        req.card.worker_generation = worker.generation
-        self._listener.card_updated(req.card)
         task = asyncio.create_task(self._run(req, worker, inline_parent, priority))
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
+        req.card.state = "answering"
+        req.card.worker = worker.name
+        req.card.worker_generation = worker.generation
+        # after the task exists: a raising listener can no longer leave the request in _live with no _run
+        self._safe_listener("card_updated", req.card)
 
     async def _run(self, req: Request, worker: Worker, inline_parent: bool, priority: str | None) -> None:
         try:
+            if req.cancelled:  # dismissed in the pick→send window: the question must not reach the CLI
+                return
             try:
                 prompt = self._compose(req, inline_parent)
                 try:
@@ -294,7 +298,7 @@ class Dispatcher:
         if req.preferred is failed:  # waiting for a worker that is down helps nobody; any free one takes it
             req.preferred = None
         req.card.state = "queued"
-        self._listener.card_updated(req.card)
+        self._safe_listener("card_updated", req.card)
         self._queue.appendleft(req)  # it was first in line when it was picked
 
     async def _combine(self, last: Request, text: str, images: list[bytes], now: float) -> Card:
@@ -309,13 +313,13 @@ class Dispatcher:
             self._last = merged
         if last in self._queue:
             self._queue[self._queue.index(last)] = merged
-            self._listener.card_updated(merged.card)
+            self._safe_listener("card_updated", merged.card)
             self._pump()
         elif last.worker is not None and getattr(last.worker, "is_ready", True):
             self._start(merged, last.worker, inline_parent=False, priority="now")
         elif last.worker is not None:  # its worker just went down (restart/crash): queue for whichever is free
             self._queue.append(merged)
-            self._listener.card_updated(merged.card)
+            self._safe_listener("card_updated", merged.card)
             self._pump()
         return merged.card
 
@@ -362,6 +366,8 @@ class Dispatcher:
                     self._apply(req, seg)
                 self._complete(req)
             elif isinstance(ev, TurnResult):
+                for seg in parser.finish():  # a turn without MessageStop still owes its buffered tail
+                    self._apply(req, seg)
                 if not ev.ok and not turn.cancel_requested and not req.answered:  # done cards stay done
                     self._fail(req, ev.error)
                 elif not req.answered:
@@ -401,7 +407,7 @@ class Dispatcher:
             section.add_code(seg.text)
         elif isinstance(seg, CodeClose):
             section.close_code()
-        self._listener.card_updated(card)
+        self._safe_listener("card_updated", card)
 
     def _open_section(self, req: Request, kind: str, title: str, ref: int | None = None) -> None:
         # the model names the parent ("@@CONT #4"); the routing guess is the fallback
@@ -424,7 +430,7 @@ class Dispatcher:
             if req.card in self.cards and not req.card.sections:
                 log_event("card_merged", card=req.card.id, into=parent.id)  # its ask/answer rows belong to `into`
                 self._remove(req.card, "merged")
-            self._listener.card_updated(parent)
+            self._safe_listener("card_updated", parent)
             return
         if req.card in self.cards and not req.card.sections:
             card = req.card
@@ -437,24 +443,39 @@ class Dispatcher:
         section = Section(title)
         card.sections.append(section)
         req.target = (card, section)
-        self._listener.card_updated(card)
+        self._safe_listener("card_updated", card)
+
+    def _close_unclosed_code(self, req: Request) -> None:
+        """Error/cancel can leave a fence unclosed; an open CodeBlock keeps the card labeled "streaming"."""
+        for card in req.touched():
+            for section in card.sections:
+                if section.blocks and isinstance(section.blocks[-1], CodeBlock) \
+                        and not section.blocks[-1].closed:
+                    section.close_code()
 
     def _complete(self, req: Request) -> None:
         req.answered = True
+        for parent, section in req.cont_sections:
+            if not section.blocks and section in parent.sections:
+                parent.sections.remove(section)  # an empty revision would blank the parent on screen
+                if parent in self.cards:
+                    self._safe_listener("card_updated", parent)
+        self._close_unclosed_code(req)
         if req.card in self.cards and not any(s.blocks for s in req.card.sections):
             req.card.state = "error"  # an empty answer: say so instead of a blank "done" card
             req.card.error = "empty answer"
-            self._listener.card_updated(req.card)
+            self._safe_listener("card_updated", req.card)
         for card in req.touched():
             if card in self.cards and card.state == "answering":
                 card.state = "done"
                 card.error = ""
-                self._listener.card_updated(card)
+                self._safe_listener("card_updated", card)
 
     def _fail(self, req: Request, message: str) -> None:
         req.answered = True
         if req.cancelled:  # its card was dismissed or belongs to the merged request now
             return
+        self._close_unclosed_code(req)
         parents = [c for c, _ in req.cont_sections]
         # a failed revision must not mark the parent's earlier good answer: the follow-up's own card shows it
         card = req.target[0] if req.target and req.target[0] not in parents else req.card
@@ -462,16 +483,16 @@ class Dispatcher:
             if not section.blocks and section in parent.sections:
                 parent.sections.remove(section)  # an empty revision would blank the parent on screen
                 if parent in self.cards:
-                    self._listener.card_updated(parent)
+                    self._safe_listener("card_updated", parent)
         for other in req.touched():
             if other is not card and other in self.cards and other.state == "answering":
                 other.state = "done"
-                self._listener.card_updated(other)
+                self._safe_listener("card_updated", other)
         if card not in self.cards:
             self._add(card)
         card.state = "error"
         card.error = message
-        self._listener.card_updated(card)
+        self._safe_listener("card_updated", card)
 
     def _reset_output(self, req: Request) -> None:
         for parent, section in req.cont_sections:
@@ -480,7 +501,7 @@ class Dispatcher:
                 if parent.state == "answering":
                     parent.state = "done"
                 if parent in self.cards:  # a dismissed parent must not come back as code tabs
-                    self._listener.card_updated(parent)
+                    self._safe_listener("card_updated", parent)
         for card in req.extra_cards:
             if card in self.cards:
                 self._remove(card, "merged")
@@ -491,14 +512,21 @@ class Dispatcher:
 
     # card list
 
+    def _safe_listener(self, method: str, card: Card) -> None:
+        """A bug in a UI callback must not fail the request or wedge the dispatcher."""
+        try:
+            getattr(self._listener, method)(card)
+        except Exception as exc:
+            log_event("listener_error", card=card.id, method=method, error=repr(exc))
+
     def _add(self, card: Card) -> None:
         self.cards.append(card)
-        self._listener.card_added(card)
+        self._safe_listener("card_added", card)
 
     def _remove(self, card: Card, state: str) -> None:
         card.state = state
         self.cards.remove(card)
-        self._listener.card_removed(card)
+        self._safe_listener("card_removed", card)
 
     def _worker_named(self, name: str | None) -> Worker | None:
         return next((w for w in self._workers if w.name == name), None)

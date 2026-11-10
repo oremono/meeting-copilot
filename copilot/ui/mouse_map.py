@@ -122,6 +122,8 @@ _WM_MBUTTONDOWN, _WM_MBUTTONUP = 0x0207, 0x0208
 _WM_MOUSEWHEEL = 0x020A
 _WM_XBUTTONDOWN, _WM_XBUTTONUP = 0x020B, 0x020C
 _LLMHF_INJECTED = 0x1
+_LLMHF_LOWER_IL_INJECTED = 0x2  # injected by a lower-integrity process (e.g. the supervisor's SendInput)
+_INJECTED_MASK = _LLMHF_INJECTED | _LLMHF_LOWER_IL_INJECTED
 
 
 class _MSLLHOOKSTRUCT(ctypes.Structure):
@@ -143,9 +145,16 @@ class MouseHookThread(threading.Thread):
         self.ready = threading.Event()
 
     def _hook(self, code: int, wparam: int, lparam: int) -> int:
+        try:
+            return self._handle(code, wparam, lparam)
+        except Exception as exc:  # ctypes swallows callback errors: make the hook death visible instead
+            print(f"mouse hook callback error: {type(exc).__name__}: {exc}", flush=True)
+            return _user32.CallNextHookEx(None, code, wparam, lparam)
+
+    def _handle(self, code: int, wparam: int, lparam: int) -> int:
         if code == 0:
             ev = ctypes.cast(lparam, ctypes.POINTER(_MSLLHOOKSTRUCT)).contents
-            if not ev.flags & _LLMHF_INJECTED:
+            if not ev.flags & _INJECTED_MASK:
                 result = None
                 if wparam in (_WM_XBUTTONDOWN, _WM_XBUTTONUP):
                     button = BACK if (ev.mouseData >> 16) == 1 else FORWARD

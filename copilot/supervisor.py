@@ -48,6 +48,8 @@ HOTKEYS = {"toggle": "ctrl+alt+shift+k", "exit": "ctrl+alt+shift+q"}
 DEBOUNCE_S = 1.0  # a double press must not kill and restart
 POLL_S = 1.0  # how often a quiet supervisor checks whether the app ended by itself
 RESTART_MIN_S = 10.0  # a crash sooner than this after start is not retried (no restart loop)
+MAX_AUTO_RESTARTS = 3    # at most this many auto-restarts...
+RESTART_WINDOW_S = 300.0  # ...within any 5-minute window; past it the app stays dead until a manual toggle
 
 _kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 _ntdll = ctypes.WinDLL("ntdll")
@@ -97,6 +99,12 @@ class AppJob:
         self._proc: subprocess.Popen | None = None
         self.session: SessionLog | None = None  # the running app's session record
         self._started = 0.0
+        self._auto_restarts: list[float] = []  # recent auto-restart times, for the restart bound
+        self._closed = False  # the close button quit the app: a toggle must not resurrect it
+
+    @property
+    def closed(self) -> bool:
+        return self._closed
 
     def event(self, kind: str, **fields) -> None:
         """A supervisor row in the app's events.jsonl; a full disk must not take the supervisor down."""
@@ -116,13 +124,10 @@ class AppJob:
 
     def start(self, cause: str = "launch") -> None:
         self._close()
+        self._closed = False
         job = _kernel32.CreateJobObjectW(None, None)
-        limits = _ExtendedLimit()
-        limits.Basic.LimitFlags = _KILL_ON_JOB_CLOSE  # supervisor gone -> app gone
-        if not _kernel32.SetInformationJobObject(job, _JOB_EXTENDED_LIMITS, ctypes.byref(limits),
-                                                 ctypes.sizeof(limits)):
-            print(f"supervisor: SetInformationJobObject failed ({ctypes.get_last_error()}); "
-                  "the app would outlive the supervisor")
+        if not job:
+            raise RuntimeError(f"CreateJobObjectW failed ({ctypes.get_last_error()})")
         try:
             self.session = SessionLog()
             # COPILOT_SESSION_T0: the app's SessionLog can take it as its `t` base, so both writers share one clock
@@ -133,6 +138,15 @@ class AppJob:
         except BaseException:
             _kernel32.CloseHandle(job)
             raise
+        limits = _ExtendedLimit()
+        limits.Basic.LimitFlags = _KILL_ON_JOB_CLOSE  # supervisor gone -> app gone
+        if not _kernel32.SetInformationJobObject(job, _JOB_EXTENDED_LIMITS, ctypes.byref(limits),
+                                                 ctypes.sizeof(limits)):
+            # a job without _KILL_ON_JOB_CLOSE voids the kill-switch contract: the app and its
+            # claude.exe workers would outlive the supervisor
+            proc.kill()
+            _kernel32.CloseHandle(job)
+            raise RuntimeError(f"SetInformationJobObject failed ({ctypes.get_last_error()})")
         self._started = time.monotonic()
         self.event("app_start", pid=proc.pid, args=self.args, cause=cause)
         if not _kernel32.AssignProcessToJobObject(job, int(proc._handle)):
@@ -161,16 +175,32 @@ class AppJob:
         """The app's exit code once it ended by itself; None while it runs or after kill()."""
         return self._proc.poll() if self._job and self._proc else None
 
+    def _auto_restart_due(self) -> bool:
+        """At most MAX_AUTO_RESTARTS auto-restarts in any RESTART_WINDOW_S window; past that a
+        crash-looping app stays dead (a manual Ctrl+Alt+Shift+K still starts it)."""
+        now = time.monotonic()
+        self._auto_restarts = [t for t in self._auto_restarts if now - t < RESTART_WINDOW_S]
+        if len(self._auto_restarts) >= MAX_AUTO_RESTARTS:
+            return False
+        self._auto_restarts.append(now)
+        return True
+
     def ended(self, code: int) -> None:
         """The app ended by itself: close the job (and any leftover workers); restart it after a native crash."""
         ran = time.monotonic() - self._started
         crashed = code >= 0xC0000000
         restart = crashed and ran >= RESTART_MIN_S
         closed = code == CLOSE_EXIT_CODE  # the close button: the supervisor ends too (see main)
+        if restart and not self._auto_restart_due():
+            restart = False
+            print(f"{time.strftime('%H:%M:%S')} auto-restart limit ({MAX_AUTO_RESTARTS} in "
+                  f"{RESTART_WINDOW_S / 60:.0f} min): staying dead until Ctrl+Alt+Shift+K")
+            self.event("auto_restart_limited", restarts=len(self._auto_restarts))
         print(f"{time.strftime('%H:%M:%S')} app exited (code 0x{code & 0xFFFFFFFF:X}, ran {ran:.0f}s)"
               + ("; restarting" if restart else "") + ("; close button" if closed else ""))
         fields = {"cause": "close button"} if closed else {}
         self.event("app_exit", code=code, crashed=crashed, ran_for_s=round(ran, 1), restart=restart, **fields)
+        self._closed = closed
         self._close()
         if restart:
             self.start("auto-restart after crash")
@@ -249,13 +279,30 @@ def main() -> None:
             if not action:
                 continue
             if action.startswith("mouse:") and action != "mouse:toggle":
-                name = action.removeprefix("mouse:")
-                # only while the app holds the combo: while it starts or quits the keys would land in
-                # whatever window has focus (Ctrl+Alt+S, Ctrl+Alt+L in an IDE)
-                sent = app.running() and taken(ACTIONS[name])
-                if sent:
-                    send(ACTIONS[name])
-                app.event("mouse_action", action=name, sent=sent)
+                # a smooth-scroll flick enqueues dozens of the same action: collapse runs of one
+                # action into a single send (distinct actions keep their order)
+                names = [action.removeprefix("mouse:")]
+                held = []  # drained non-mouse actions are queued back, not dropped
+                while True:
+                    try:
+                        nxt = events.get_nowait()
+                    except queue.Empty:
+                        break
+                    if nxt.startswith("mouse:") and nxt != "mouse:toggle":
+                        name = nxt.removeprefix("mouse:")
+                        if name != names[-1]:
+                            names.append(name)
+                    else:
+                        held.append(nxt)
+                for item in reversed(held):
+                    events.put(item)
+                for name in names:
+                    # only while the app holds the combo: while it starts or quits the keys would land in
+                    # whatever window has focus (Ctrl+Alt+S, Ctrl+Alt+L in an IDE)
+                    sent = app.running() and taken(ACTIONS[name])
+                    if sent:
+                        send(ACTIONS[name])
+                    app.event("mouse_action", action=name, sent=sent)
                 continue
             source = "mouse Back+Forward" if action == "mouse:toggle" else "Ctrl+Alt+Shift+K"
             if now - last < DEBOUNCE_S:
@@ -264,6 +311,10 @@ def main() -> None:
             last = now
             if app.running():
                 app.kill(source)
+            elif app.closed or app.exit_code() == CLOSE_EXIT_CODE:
+                # the close button quit the app and a poll hasn't noticed yet: stay dead
+                print(f"{time.strftime('%H:%M:%S')} toggle ignored (close button)")
+                app.event("toggle_ignored", source=source, reason="close button")
             else:
                 app.start(source)
         except Exception as exc:  # a failed restart must not take the supervisor and its hotkeys down

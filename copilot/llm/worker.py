@@ -63,6 +63,7 @@ class Turn:
 
     def __init__(self) -> None:
         self.cancel_requested = False
+        self.events_seen = 0  # events demuxed to this turn so far (desync detection)
         self._queue: asyncio.Queue[Event] = asyncio.Queue()
         self._finished = False
 
@@ -207,10 +208,16 @@ class ClaudeWorker:
     async def interrupt(self) -> None:
         if not self._pending or not self._proc:
             return
-        # the CLI interrupts the turn it is running, which is the newest one: older pending turns
-        # were already aborted by a priority "now" message and only wait for their result
+        # the CLI interrupts the turn it is running; with plain sends stacked that is the oldest
+        # pending turn, with priority "now" sends it is the newest (older ones are already aborted
+        # and only wait for their result) — mark both
+        self._pending[0].cancel_requested = True
         self._pending[-1].cancel_requested = True
-        self._proc.stdin.write(interrupt_request())
+        try:
+            self._proc.stdin.write(interrupt_request())
+        except (BrokenPipeError, ConnectionResetError):
+            log_event("worker_interrupt_error", worker=self.name, error="stdin write failed")
+            return
         await self._drain()
 
     async def stop(self) -> None:
@@ -353,7 +360,14 @@ class ClaudeWorker:
         turn = Turn()
         self._pending.append(turn)
         self._last_activity = time.monotonic()
-        self._proc.stdin.write(line)
+        try:
+            self._proc.stdin.write(line)
+        except (BrokenPipeError, ConnectionResetError):
+            # the just-appended turn never reached the CLI: fail it and let the caller
+            # (the dispatcher's WorkerNotReady path) hand the message to another worker
+            if self._pending and self._pending[-1] is turn:
+                self._pending.pop().put(WorkerError("claude worker went down before the message was written"))
+            raise WorkerNotReady(f"worker {self.name} is not ready")
         return turn
 
     async def _drain(self) -> None:
@@ -412,14 +426,23 @@ class ClaudeWorker:
         # stream-json gives no id to match an event to the line it answers. A dropped or extra
         # `result` is resynced by the idle timeout (fail all pending, restart).
         turn = self._pending[0]
+        if (isinstance(ev, TurnResult) and not turn.events_seen and not self._warming
+                and not turn.cancel_requested):
+            # a bare result for a turn that streamed nothing is the signature of a positional
+            # desync (a dropped/extra result) — legal from the CLI, so keep the turn, but flag
+            # it loudly: without this the misroute festers until the 45 s idle timeout.
+            # A requested abort (priority='now' resend) is expected to end bare, so skip it.
+            log_event("worker_desync", worker=self.name, pending=len(self._pending),
+                      reason=ev.reason, ok=ev.ok)
         turn.put(ev)
+        turn.events_seen += 1
         if not isinstance(ev, TurnResult):
             return
         self._pending.popleft()
         self._turns += 1
         if ev.ok:
             self.last_error = ""
-        elif not turn.cancel_requested and "abort" not in ev.reason:
+        elif not turn.cancel_requested and "abort" not in (ev.reason or "").lower():
             # auth expired, rate or usage limit: the process lives on but the status must not say "ready"
             self.last_error = " ".join(ev.error.split())[:_ERROR_CHARS] or ev.reason or "turn failed"
             log_event("worker_turn_error", worker=self.name, reason=ev.reason, error=ev.error[:300])

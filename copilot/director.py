@@ -180,6 +180,8 @@ class Director:
                             capped=capped)
         except BaseException:
             self._restore(held, list(utts), parts, first)  # keep the fragment for the next final
+            if self._timers and self._held is held:  # the fired timer is gone: without a new one a
+                asyncio.get_running_loop().call_later(HOLD_SECONDS + 0.1, self._expire_hold, held[0])
             raise
 
     def _restore(self, held, utts: list[str], parts: list, first: float) -> None:
@@ -189,8 +191,10 @@ class Director:
 
     def _decide(self, verdict: Verdict | None, inflight, text: str, allow_hold: bool = True) -> tuple[str, int | None]:
         """decide() plus the user's-questions phase: only a clear question gets a card there (the
-        closing "any questions? / thanks / bye" storm was 11 asks, all SKIP)."""
-        if verdict and self.meeting.get("round") == "qa" and verdict.question_mass < self.thresholds.qa_question:
+        closing "any questions? / thanks / bye" storm was 11 asks, all SKIP). With the gate down
+        (verdict None) the heuristics must not defeat the mute."""
+        if self.meeting.get("round") == "qa" and (verdict is None
+                                                  or verdict.question_mass < self.thresholds.qa_question):
             return "ignore", None
         return decide(verdict, inflight[0].id if inflight else None, self.thresholds, allow_hold=allow_hold,
                       text=text)
@@ -337,7 +341,9 @@ class Director:
             fresh = getattr(self.screen, "fresh_image", None)
             if fresh is not None and self._clock() - snapshot.at > SCREEN_FRESH_SECONDS:
                 try:  # the snapshot can be 2.5-5 s old: the card should see the code as it is now
-                    image = await asyncio.wait_for(fresh(), 1.0) or snapshot.image
+                    fresh_app, fresh_img = await asyncio.wait_for(fresh(), 1.0)
+                    if fresh_img is not None and fresh_app == snapshot.app:  # focus moved: keep the snapshot's own frame
+                        image = fresh_img
                 except Exception as exc:
                     log_event("screen_error", error=f"{type(exc).__name__}: {exc}"[:300])
             try:

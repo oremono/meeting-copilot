@@ -15,6 +15,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+from . import session_log
 from .cards import Card, CodeBlock, TextBlock
 from .dispatcher import Dispatcher
 from .director import Director
@@ -96,6 +97,14 @@ def render(card: Card) -> str:
     return "\n".join(lines)
 
 
+async def _cleanup(log, what: str, aw) -> None:
+    """Awaits one teardown step; a failure is logged so the later steps still run."""
+    try:
+        await aw
+    except Exception as exc:
+        log(f"!! {what} cleanup failed: {type(exc).__name__}: {exc}")
+
+
 async def listen(dispatcher: Dispatcher, listener: ConsoleListener, args: argparse.Namespace) -> None:
     last_partial = [0.0]
 
@@ -130,33 +139,54 @@ async def listen(dispatcher: Dispatcher, listener: ConsoleListener, args: argpar
 
     ctl = ListenController(on_question, on_partial, lambda e: listener._log(f"!! {e}"), device=args.device,
                            on_user=None if args.no_mic else on_user, prefilter=gate is None)
-    await ctl.start()
-    screen.start()
-    if gate:
-        await gate.warm()
-    listener._log(f"listening on {ctl.device_label}" + (f" + mic {ctl.mic_label}" if ctl.mic_label else "")
-                  + (" · gate: jev" if gate else " · gate: heuristics"))
-    if args.speak:
-        speaker = await asyncio.create_subprocess_exec(
-            "powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(SPEAK), *SPOKEN,
-            creationflags=subprocess.CREATE_NO_WINDOW)
-        await speaker.wait()
-        await asyncio.sleep(6)  # endpointing plus UtteranceEnd for the last turn
-        await asyncio.gather(*asks)
-    else:
-        print("listening; press Ctrl+C to stop")
-        try:
-            await asyncio.Event().wait()
-        except asyncio.CancelledError:
-            pass
-    while dispatcher.busy:
-        await asyncio.sleep(0.2)
-    await ctl.stop()
-    await screen.stop()
-    if gate:
-        listener._log(f"jev: {gate.calls} calls, {gate.input_tokens} input tokens, ${gate.cost_usd:.5f}, "
-                      f"{gate.failures} failed")
-        await gate.close()
+    try:
+        await ctl.start()
+        screen.start()
+        if gate:
+            await gate.warm()
+        listener._log(f"listening on {ctl.device_label}" + (f" + mic {ctl.mic_label}" if ctl.mic_label else "")
+                      + (" · gate: jev" if gate else " · gate: heuristics"))
+        if args.speak:
+            speaker = await asyncio.create_subprocess_exec(
+                "powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(SPEAK), *SPOKEN,
+                creationflags=subprocess.CREATE_NO_WINDOW)
+            await speaker.wait()
+            await asyncio.sleep(6)  # endpointing plus UtteranceEnd for the last turn
+            for result in await asyncio.gather(*asks, return_exceptions=True):
+                if isinstance(result, Exception):
+                    listener._log(f"!! question failed: {type(result).__name__}: {result}")
+        else:
+            print("listening; press Ctrl+C to stop")
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                pass
+        while dispatcher.busy:
+            await asyncio.sleep(0.2)
+    finally:
+        await _cleanup(listener._log, "listen", ctl.stop())
+        pending = list(asks)
+        for fut in pending:
+            fut.cancel()
+        await asyncio.gather(*pending, return_exceptions=True)
+        await _cleanup(listener._log, "screen", screen.stop())
+        if gate:
+            listener._log(f"jev: {gate.calls} calls, {gate.input_tokens} input tokens, ${gate.cost_usd:.5f}, "
+                          f"{gate.failures} failed")
+            await _cleanup(listener._log, "gate", gate.close())
+
+
+def _start_session(args: argparse.Namespace) -> None:
+    """A session record as copilot.main keeps (COPILOT_SESSION and COPILOT_SESSION_T0 honoured);
+    a logging failure costs the record, never the console."""
+    try:
+        session = session_log.current
+        if session is None:  # a wrapper may have started one already: one run, one events.jsonl
+            session = session_log.start()
+            print(f"session {session.id}")
+        session_log.log_event("app_ready", front="console", args=vars(args), session=session.id)
+    except Exception as exc:
+        print(f"!! no session log: {type(exc).__name__}: {exc}")
 
 
 async def main() -> None:
@@ -172,39 +202,45 @@ async def main() -> None:
     ap.add_argument("--model", default="claude-sonnet-5-5")
     args = ap.parse_args()
     load_dotenv(ROOT / ".env")
+    _start_session(args)
 
-    prompt = build_system_prompt(args.context_file)
+    prompt =build_system_prompt(args.context_file)
     workers = [ClaudeWorker(chr(ord("A") + i), system_prompt=prompt, workdir=WORKDIR, model=args.model)
                for i in range(args.workers)]
-    t_start = time.perf_counter()
-    await asyncio.gather(*(w.start() for w in workers))
-    print(f"{len(workers)} workers warm in {time.perf_counter() - t_start:.1f}s")
+    try:
+        t_start = time.perf_counter()
+        await asyncio.gather(*(w.start() for w in workers))
+        print(f"{len(workers)} workers warm in {time.perf_counter() - t_start:.1f}s")
 
-    t0 = time.perf_counter()
-    listener = ConsoleListener(t0)
-    dispatcher = Dispatcher(workers, listener)
+        t0 = time.perf_counter()
+        listener = ConsoleListener(t0)
+        dispatcher = Dispatcher(workers, listener)
 
-    if args.listen:
-        await listen(dispatcher, listener, args)
-    elif args.interactive:
-        loop = asyncio.get_running_loop()
-        lines: asyncio.Queue[str] = asyncio.Queue()
-        threading.Thread(target=lambda: [loop.call_soon_threadsafe(lines.put_nowait, ln.rstrip("\n"))
-                                         for ln in sys.stdin], daemon=True).start()
-        while (q := await lines.get()).strip():
-            await dispatcher.ask(q)
-    else:
-        for at, question in SCRIPT:
-            await asyncio.sleep(max(0.0, at - (time.perf_counter() - t0)))
-            listener._log(f">> {question}")
-            await dispatcher.ask(question)
+        if args.listen:
+            await listen(dispatcher, listener, args)
+        elif args.interactive:
+            loop = asyncio.get_running_loop()
+            lines: asyncio.Queue[str] = asyncio.Queue()
+            threading.Thread(target=lambda: [loop.call_soon_threadsafe(lines.put_nowait, ln.rstrip("\n"))
+                                             for ln in sys.stdin], daemon=True).start()
+            while (q := await lines.get()).strip():
+                await dispatcher.ask(q)
+        else:
+            for at, question in SCRIPT:
+                await asyncio.sleep(max(0.0, at - (time.perf_counter() - t0)))
+                listener._log(f">> {question}")
+                await dispatcher.ask(question)
 
-    while dispatcher.busy:
-        await asyncio.sleep(0.2)
-    print("\n================ cards ================")
-    for card in dispatcher.cards:
-        print(render(card) + "\n")
-    await asyncio.gather(*(w.stop() for w in workers))
+        while dispatcher.busy:
+            await asyncio.sleep(0.2)
+        print("\n================ cards ================")
+        for card in dispatcher.cards:
+            print(render(card) + "\n")
+    finally:
+        results = await asyncio.gather(*(w.stop() for w in workers), return_exceptions=True)
+        for w, result in zip(workers, results):
+            if isinstance(result, Exception):
+                print(f"!! worker {w.name} cleanup failed: {type(result).__name__}: {result}")
 
 
 if __name__ == "__main__":

@@ -188,3 +188,66 @@ def test_quiet_loopback_feeds_silence_so_the_turn_can_end():
     chunk, mic_chunks = asyncio.run(run())
     assert chunk == b"\x00\x00" * int(16_000 * SILENCE_FILL_S)
     assert mic_chunks == 0                                     # the mic delivers its own silence
+
+
+class QueueCapture(FakeCapture):
+    def __init__(self, device):
+        super().__init__()
+        self.queue = asyncio.Queue()
+
+    def start(self):
+        return capture.AudioFormat(16000)
+
+
+def _listening_with_stt(monkeypatch, session):
+    """A controller (fake capture, no mic) whose speaker speech-to-text runs `session` per connect attempt."""
+    from copilot.stt import deepgram
+    monkeypatch.setenv("DEEPGRAM_API_KEY", "test-not-a-key")
+    monkeypatch.setattr(listening, "LoopbackCapture", QueueCapture)
+    monkeypatch.setattr(deepgram.DeepgramSTT, "_session", session)
+    real_sleep = asyncio.sleep
+    monkeypatch.setattr(asyncio, "sleep", lambda d, *a: real_sleep(min(d, 0.01), *a))  # no 1 s reconnect backoff
+    return ListenController(lambda t, d: None, on_error=lambda e: None)
+
+
+def test_fatal_stt_end_turns_speaker_off(monkeypatch):     # CASE-02-04: a refused key, status said listening
+    from copilot.stt.deepgram import StreamError
+
+    async def session(self, audio, fmt, attempt=1):
+        raise StreamError(401, "bad key")
+
+    async def go():
+        c = _listening_with_stt(monkeypatch, session)
+        await c.start()
+        await asyncio.sleep(0.05)
+        state = (c.speaker_off, list(c.ended))
+        await c.stop()
+        return state, c.speaker_off, c.ended
+
+    (off, ended), off_after_stop, ended_after_stop = asyncio.run(go())
+    assert off and ended == ["speaker speech-to-text"]
+    assert not off_after_stop and ended_after_stop == []  # a fresh start begins clean
+
+
+def test_stt_drop_and_reconnect_keeps_speaker_on(monkeypatch):
+    attempts = []
+
+    async def session(self, audio, fmt, attempt=1):
+        attempts.append(attempt)
+        if attempt == 1:
+            raise ConnectionError("network blip")
+        await asyncio.Event().wait()                          # reconnected: streams until stopped
+
+    async def go():
+        c = _listening_with_stt(monkeypatch, session)
+        await c.start()
+        for _ in range(50):
+            if len(attempts) >= 2:
+                break
+            await asyncio.sleep(0.01)
+        state = (c.speaker_off, list(c.ended))
+        await c.stop()
+        return state
+
+    assert asyncio.run(go()) == (False, [])
+    assert attempts == [1, 2]

@@ -47,6 +47,7 @@ class ListenController:
         self._recorders: list[WavRecorder] = []
         self._captures: list[LoopbackCapture] = []
         self._tasks: list[asyncio.Task] = []
+        self.ended: list[str] = []  # pipeline parts that ended on their own while listening (refused key, crash)
         self._gate = QuestionGate() if prefilter else None
         self._last_loud = 0.0
         self._heard = 0
@@ -57,6 +58,11 @@ class ListenController:
     @property
     def active(self) -> bool:
         return any(not t.done() for t in self._tasks)
+
+    @property
+    def speaker_off(self) -> bool:
+        """Speaker speech-to-text has stopped on its own while listening is still on."""
+        return any(what in ("speaker speech-to-text", "speaker audio pump") for what in self.ended)
 
     async def start(self) -> None:
         if self.active:
@@ -107,6 +113,7 @@ class ListenController:
             if pending:
                 log_event("listen_stop_slow", pending=len(pending))
         self._tasks.clear()
+        self.ended.clear()  # after the wait: a task dying as it is cancelled is not news
         for capture in self._captures:
             try:
                 capture.stop()
@@ -114,8 +121,12 @@ class ListenController:
                 log_event("capture_stop_failed", error=f"{type(exc).__name__}: {exc}"[:300])
         self._captures.clear()
         for rec in self._recorders:
-            rec.close()
+            try:
+                rec.close()
+            except Exception as exc:  # a full disk must not abort stop(): the rest still closes
+                log_event("recorder_close_failed", error=f"{type(exc).__name__}: {exc}"[:300])
         self._recorders.clear()
+        self._last_loud = 0.0  # the first final after the next start must not inherit a stale clock
         log_event("listen_stop")
 
     def _stt(self, key: str, on_final: Callable[[str], None], name: str) -> DeepgramSTT:
@@ -128,11 +139,13 @@ class ListenController:
         """Pass audio through, recording it to the session and noting when the speaker was last loud."""
         out: asyncio.Queue[bytes] = asyncio.Queue(maxsize=400)
         # two copies while listening: 16 kHz (what STT replays use) and the original rate as captured
-        recs = [r for r in (self._record(name, rate, None), self._record(f"{name}-original", rate, rate))
-                if r] if self._record else []
-        for rec in recs:
-            self._recorders.append(rec)
-            log_event("recording", stream=name, file=rec.path.name, source_rate=rate)  # WAV offset 0 = this t
+        recs: list[WavRecorder] = []
+        if self._record:
+            for rec in (self._record(name, rate, None), self._record(f"{name}-original", rate, rate)):
+                if rec:
+                    recs.append(rec)
+                    self._recorders.append(rec)  # immediately: a later _record() failure must not
+                    log_event("recording", stream=name, file=rec.path.name, source_rate=rate)  # leak it
 
         # loopback sends nothing once the call goes quiet, so Deepgram's clock stops and the last line never
         # ends (rehearsal: a final 15 s late, another never). Feed it real-time silence while nothing plays.
@@ -153,6 +166,8 @@ class ListenController:
                         rec.write(chunk)
                     except Exception as exc:  # a full disk stops the recording, never the listening
                         recs.remove(rec)
+                        if rec in self._recorders:
+                            self._recorders.remove(rec)
                         log_event("recording_failed", stream=name, file=rec.path.name,
                                   error=f"{type(exc).__name__}: {exc}"[:300])
                         if self.on_error:
@@ -178,6 +193,7 @@ class ListenController:
         """A pipeline task ending while listening is on means that part went quiet: log it and say so."""
         if task.cancelled():
             return
+        self.ended.append(what)  # the status line reads this: listening must not claim a stopped part
         exc = task.exception()
         if exc is None:  # speech-to-text gave up on a refused key; it already said why
             log_event("listen_task_end", task=what)

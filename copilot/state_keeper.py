@@ -209,7 +209,19 @@ class StateKeeper:
             self._screen_hash = ""
         if self._task is None or self._task.done():
             self._task = asyncio.ensure_future(self._run())
-            self._task.add_done_callback(lambda t: t.cancelled() or t.exception())
+            self._task.add_done_callback(self._on_task_done)
+
+    def _kick_if_idle(self) -> None:
+        """The wait_ready failure path returns without a live task; a quiet meeting has no next
+        heard line to restart the loop, so wake it on a timer instead."""
+        if (self._task is None or self._task.done()) and self._events:
+            self._kick()
+
+    def _on_task_done(self, task: asyncio.Task) -> None:
+        if not task.cancelled():
+            exc = task.exception()
+            if exc:
+                log_event("state_task_error", error=f"{type(exc).__name__}: {exc}"[:300])
 
     def _screen_event(self) -> str | None:
         snap = self.screen.snapshot if self.screen else None
@@ -233,8 +245,9 @@ class StateKeeper:
                 batch.append(screen)
             if not await self.worker.wait_ready(30):
                 log_event("state_skipped", reason="state worker not ready", events=len(batch))
-                self._requeue(lines, screen_hash, phase)  # the next heard line restarts the loop
-                return
+                self._requeue(lines, screen_hash, phase)
+                asyncio.get_running_loop().call_later(5, self._kick_if_idle)  # a quiet meeting has no
+                return  # next heard line to restart the loop
             t0 = time.monotonic()
             msg = f"Memo: {json.dumps(self.memo, ensure_ascii=False)}\n\nNew events:\n" + "\n".join(batch)
             try:
@@ -273,7 +286,10 @@ class StateKeeper:
             self._failures = 0
             return
         self._events[:0] = lines
-        del self._events[:-MAX_QUEUED]
+        dropped = len(self._events) - MAX_QUEUED
+        if dropped > 0:  # keep the retried (oldest) batch; the newest events go
+            del self._events[MAX_QUEUED:]
+            log_event("state_trimmed", dropped=dropped, kept=MAX_QUEUED)
         self._screen_hash = screen_hash  # resend the screen text that batch carried
 
     async def _ask(self, msg: str) -> str:
