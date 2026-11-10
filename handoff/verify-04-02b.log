@@ -1,0 +1,215 @@
+=== 00:41:25 ===
+WINDOW: python
+  	 not listening  ú  workers A:starting B:starting L:starting S:starting  ú  click-through  ú  jev 0 calls $0.0000 | 
+--
+=== 00:41:27 ===
+WINDOW: python
+  	 not listening  ú  workers A:starting B:starting L:starting S:starting  ú  click-through  ú  jev 0 calls $0.0000 | 
+--
+=== 00:41:29 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:starting S:starting  ú  click-through  ú  jev 0 calls $0.0000 | 
+--
+=== 00:41:30 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:starting S:starting  ú  click-through  ú  jev 0 calls $0.0000 | #1 Summarize how a write-ahead log provides durability. answering | 
+--
+=== 00:41:31 ===
+WINDOW: python
+  	 not listening  ú  workers A:busy B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Write-ahead log durability answering | #### Before changing any data page, the database appends the change to a sequential log and fsyncs it; commit returns only | 
+--
+=== 00:41:32 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Write-ahead log durability  | #### Before changing any data page, the database appends the change to a sequential log and fsyncs it; commit returns only after that flush.
+--
+=== 00:41:33 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Write-ahead log durability  | #### Before changing any data page, the database appends the change to a sequential log and fsyncs it; commit returns only after that flush.
+--
+=== 00:41:35 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Write-ahead log durability  | #### Before changing any data page, the database appends the change to a sequential log and fsyncs it; commit returns only after that flush.
+--
+=== 00:41:36 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Write-ahead log durability  | #### Before changing any data page, the database appends the change to a sequential log and fsyncs it; commit returns only after that flush.
+--
+=== 00:41:37 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Write-ahead log durability  | #### Before changing any data page, the database appends the change to a sequential log and fsyncs it; commit returns only after that flush.
+--
+=== 00:41:38 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Write-ahead log durability  | #### Before changing any data page, the database appends the change to a sequential log and fsyncs it; commit returns only after that flush.
+--
+=== 00:41:40 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Write-ahead log durability  | #### Before changing any data page, the database appends the change to a sequential log and fsyncs it; commit returns only after that flush.
+--
+=== 00:41:41 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Write-ahead log durability  | #### Before changing any data page, the database appends the change to a sequential log and fsyncs it; commit returns only after that flush.
+--
+=== 00:41:42 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Write-ahead log durability  | #### Before changing any data page, the database appends the change to a sequential log and fsyncs it; commit returns only after that flush.
+--
+=== 00:41:43 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Write-ahead log durability  | #### Before changing any data page, the database appends the change to a sequential log and fsyncs it; commit returns only after that flush.
+--
+=== 00:41:44 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Write-ahead log durability  | #### Before changing any data page, the database appends the change to a sequential log and fsyncs it; commit returns only after that flush.
+--
+=== 00:41:46 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Write-ahead log durability  | #### Before changing any data page, the database appends the change to a sequential log and fsyncs it; commit returns only after that flush.
+--
+=== 00:41:47 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Write-ahead log durability  | #### Before changing any data page, the database appends the change to a sequential log and fsyncs it; commit returns only after that flush.
+--
+=== 00:41:48 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Write-ahead log durability  | #### Before changing any data page, the database appends the change to a sequential log and fsyncs it; commit returns only after that flush.
+--
+=== 00:41:49 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Write-ahead log durability  | #### Before changing any data page, the database appends the change to a sequential log and fsyncs it; commit returns only after that flush.
+--
+=== 00:41:51 ===
+WINDOW: python
+  	 not listening  ú  workers A:busy B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Write-ahead log durability  | #### Before changing any data page, the database appends the change to a sequential log and fsyncs it; commit returns only after that flush.
+--
+=== 00:41:52 ===
+WINDOW: python
+  	 not listening  ú  workers A:busy B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 WAL in distributed setting updated x1 ú answering | **? WAL in distributed setting**
+--
+=== 00:41:53 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 WAL in distributed setting updated x1 | **? WAL in distributed setting**
+--
+=== 00:41:55 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 WAL in distributed setting updated x1 | **? WAL in distributed setting**
+--
+=== 00:41:56 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 WAL in distributed setting updated x1 | **? WAL in distributed setting**
+--
+=== 00:41:57 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 WAL in distributed setting updated x1 | **? WAL in distributed setting**
+--
+=== 00:41:58 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 WAL in distributed setting updated x1 | **? WAL in distributed setting**
+--
+=== 00:41:59 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 WAL in distributed setting updated x1 | **? WAL in distributed setting**
+--
+=== 00:42:01 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 WAL in distributed setting updated x1 | **? WAL in distributed setting**
+--
+=== 00:42:02 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 WAL in distributed setting updated x1 | **? WAL in distributed setting**
+--
+=== 00:42:03 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 WAL in distributed setting updated x1 | **? WAL in distributed setting**
+--
+=== 00:42:04 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 WAL in distributed setting updated x1 | **? WAL in distributed setting**
+--
+=== 00:42:06 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 WAL in distributed setting updated x1 | **? WAL in distributed setting**
+--
+=== 00:42:07 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 WAL in distributed setting updated x1 | **? WAL in distributed setting**
+--
+=== 00:42:08 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 WAL in distributed setting updated x1 | **? WAL in distributed setting**
+--
+=== 00:42:09 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 WAL in distributed setting updated x1 | **? WAL in distributed setting**
+--
+=== 00:42:10 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 WAL in distributed setting updated x1 | **? WAL in distributed setting**
+--
+=== 00:42:12 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 WAL in distributed setting updated x1 | **? WAL in distributed setting**
+--
+=== 00:42:13 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 WAL in distributed setting updated x1 | **? WAL in distributed setting**
+--
+=== 00:42:14 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 WAL in distributed setting updated x1 | **? WAL in distributed setting**
+--
+=== 00:42:15 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 WAL in distributed setting updated x1 | **? WAL in distributed setting**
+--
+=== 00:42:17 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 WAL in distributed setting updated x1 | **? WAL in distributed setting**
+--
+=== 00:42:18 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 WAL in distributed setting updated x1 | **? WAL in distributed setting**
+--
+=== 00:42:19 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 WAL in distributed setting updated x1 | **? WAL in distributed setting**
+--
+=== 00:42:21 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 WAL in distributed setting updated x1 | **? WAL in distributed setting**
+--
+=== 00:42:22 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 WAL in distributed setting updated x1 | **? WAL in distributed setting**
+--
+=== 00:42:23 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 WAL in distributed setting updated x1 | **? WAL in distributed setting**
+--
+=== 00:42:24 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 WAL in distributed setting updated x1 | **? WAL in distributed setting**
+--
+=== 00:42:26 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 WAL in distributed setting updated x1 | **? WAL in distributed setting**
+--
+=== 00:42:27 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 WAL in distributed setting updated x1 | **? WAL in distributed setting**
+--
+=== 00:42:28 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 WAL in distributed setting updated x1 | **? WAL in distributed setting**
+--
+=== 00:42:29 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 WAL in distributed setting updated x1 | **? WAL in distributed setting**
+--
+=== 00:42:30 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 WAL in distributed setting updated x1 | **? WAL in distributed setting**
+--
+=== 00:42:32 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 WAL in distributed setting updated x1 | **? WAL in distributed setting**

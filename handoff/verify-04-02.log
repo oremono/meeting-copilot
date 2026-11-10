@@ -1,0 +1,215 @@
+=== 00:36:40 ===
+WINDOW: python
+  	 not listening  ú  workers A:starting B:starting L:starting S:starting  ú  click-through  ú  jev 0 calls $0.0000 | 
+--
+=== 00:36:42 ===
+WINDOW: python
+  	 not listening  ú  workers A:starting B:starting L:starting S:starting  ú  click-through  ú  jev 0 calls $0.0000 | 
+--
+=== 00:36:43 ===
+WINDOW: python
+  	 not listening  ú  workers A:starting B:starting L:starting S:starting  ú  click-through  ú  jev 0 calls $0.0000 | 
+--
+=== 00:36:45 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:starting S:ready  ú  click-through  ú  jev 0 calls $0.0000 | 
+--
+=== 00:36:46 ===
+WINDOW: python
+  	 not listening  ú  workers A:busy B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Summarize how a write-ahead log provides durability. answering | 
+--
+=== 00:36:47 ===
+WINDOW: python
+  	 not listening  ú  workers A:busy B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Write-Ahead Log Durability answering | #### A write-ahead log appends each change to sequential disk and fsyncs it before acknowledging, so a crash can be recovered by replaying the log.
+--
+=== 00:36:48 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Write-Ahead Log Durability  | #### A write-ahead log appends each change to sequential disk and fsyncs it before acknowledging, so a crash can be recovered by replaying the log.
+--
+=== 00:36:49 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Write-Ahead Log Durability  | #### A write-ahead log appends each change to sequential disk and fsyncs it before acknowledging, so a crash can be recovered by replaying the log.
+--
+=== 00:36:51 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Write-Ahead Log Durability  | #### A write-ahead log appends each change to sequential disk and fsyncs it before acknowledging, so a crash can be recovered by replaying the log.
+--
+=== 00:36:52 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Write-Ahead Log Durability  | #### A write-ahead log appends each change to sequential disk and fsyncs it before acknowledging, so a crash can be recovered by replaying the log.
+--
+=== 00:36:53 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Write-Ahead Log Durability  | #### A write-ahead log appends each change to sequential disk and fsyncs it before acknowledging, so a crash can be recovered by replaying the log.
+--
+=== 00:36:54 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Write-Ahead Log Durability  | #### A write-ahead log appends each change to sequential disk and fsyncs it before acknowledging, so a crash can be recovered by replaying the log.
+--
+=== 00:36:56 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Write-Ahead Log Durability  | #### A write-ahead log appends each change to sequential disk and fsyncs it before acknowledging, so a crash can be recovered by replaying the log.
+--
+=== 00:36:57 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Write-Ahead Log Durability  | #### A write-ahead log appends each change to sequential disk and fsyncs it before acknowledging, so a crash can be recovered by replaying the log.
+--
+=== 00:36:58 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Write-Ahead Log Durability  | #### A write-ahead log appends each change to sequential disk and fsyncs it before acknowledging, so a crash can be recovered by replaying the log.
+--
+=== 00:37:00 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Write-Ahead Log Durability  | #### A write-ahead log appends each change to sequential disk and fsyncs it before acknowledging, so a crash can be recovered by replaying the log.
+--
+=== 00:37:01 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Write-Ahead Log Durability  | #### A write-ahead log appends each change to sequential disk and fsyncs it before acknowledging, so a crash can be recovered by replaying the log.
+--
+=== 00:37:02 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Write-Ahead Log Durability  | #### A write-ahead log appends each change to sequential disk and fsyncs it before acknowledging, so a crash can be recovered by replaying the log.
+--
+=== 00:37:03 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Write-Ahead Log Durability  | #### A write-ahead log appends each change to sequential disk and fsyncs it before acknowledging, so a crash can be recovered by replaying the log.
+--
+=== 00:37:05 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Write-Ahead Log Durability  | #### A write-ahead log appends each change to sequential disk and fsyncs it before acknowledging, so a crash can be recovered by replaying the log.
+--
+=== 00:37:06 ===
+WINDOW: python
+  	 not listening  ú  workers A:busy B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #2 Now revise that for a distributed setting. answering | 
+--
+=== 00:37:07 ===
+WINDOW: python
+  	 not listening  ú  workers A:busy B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Distributed WAL Durability updated x1 ú answering | **? Distributed WAL Durability**
+--
+=== 00:37:08 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Distributed WAL Durability updated x1 | **? Distributed WAL Durability**
+--
+=== 00:37:09 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Distributed WAL Durability updated x1 | **? Distributed WAL Durability**
+--
+=== 00:37:11 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Distributed WAL Durability updated x1 | **? Distributed WAL Durability**
+--
+=== 00:37:12 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Distributed WAL Durability updated x1 | **? Distributed WAL Durability**
+--
+=== 00:37:13 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Distributed WAL Durability updated x1 | **? Distributed WAL Durability**
+--
+=== 00:37:14 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Distributed WAL Durability updated x1 | **? Distributed WAL Durability**
+--
+=== 00:37:15 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Distributed WAL Durability updated x1 | **? Distributed WAL Durability**
+--
+=== 00:37:17 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Distributed WAL Durability updated x1 | **? Distributed WAL Durability**
+--
+=== 00:37:18 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Distributed WAL Durability updated x1 | **? Distributed WAL Durability**
+--
+=== 00:37:19 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Distributed WAL Durability updated x1 | **? Distributed WAL Durability**
+--
+=== 00:37:20 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Distributed WAL Durability updated x1 | **? Distributed WAL Durability**
+--
+=== 00:37:22 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Distributed WAL Durability updated x1 | **? Distributed WAL Durability**
+--
+=== 00:37:23 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Distributed WAL Durability updated x1 | **? Distributed WAL Durability**
+--
+=== 00:37:24 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Distributed WAL Durability updated x1 | **? Distributed WAL Durability**
+--
+=== 00:37:26 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Distributed WAL Durability updated x1 | **? Distributed WAL Durability**
+--
+=== 00:37:27 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Distributed WAL Durability updated x1 | **? Distributed WAL Durability**
+--
+=== 00:37:28 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Distributed WAL Durability updated x1 | **? Distributed WAL Durability**
+--
+=== 00:37:29 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Distributed WAL Durability updated x1 | **? Distributed WAL Durability**
+--
+=== 00:37:31 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Distributed WAL Durability updated x1 | **? Distributed WAL Durability**
+--
+=== 00:37:32 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Distributed WAL Durability updated x1 | **? Distributed WAL Durability**
+--
+=== 00:37:33 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Distributed WAL Durability updated x1 | **? Distributed WAL Durability**
+--
+=== 00:37:34 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Distributed WAL Durability updated x1 | **? Distributed WAL Durability**
+--
+=== 00:37:36 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Distributed WAL Durability updated x1 | **? Distributed WAL Durability**
+--
+=== 00:37:37 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Distributed WAL Durability updated x1 | **? Distributed WAL Durability**
+--
+=== 00:37:38 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Distributed WAL Durability updated x1 | **? Distributed WAL Durability**
+--
+=== 00:37:39 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Distributed WAL Durability updated x1 | **? Distributed WAL Durability**
+--
+=== 00:37:40 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Distributed WAL Durability updated x1 | **? Distributed WAL Durability**
+--
+=== 00:37:42 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Distributed WAL Durability updated x1 | **? Distributed WAL Durability**
+--
+=== 00:37:43 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Distributed WAL Durability updated x1 | **? Distributed WAL Durability**
+--
+=== 00:37:44 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Distributed WAL Durability updated x1 | **? Distributed WAL Durability**
+--
+=== 00:37:45 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Distributed WAL Durability updated x1 | **? Distributed WAL Durability**
+--
+=== 00:37:46 ===
+WINDOW: python
+  	 not listening  ú  workers A:ready B:ready L:ready S:ready  ú  click-through  ú  jev 0 calls $0.0000 | #1 Distributed WAL Durability updated x1 | **? Distributed WAL Durability**
